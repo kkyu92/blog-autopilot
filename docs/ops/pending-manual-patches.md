@@ -13,7 +13,8 @@ hub#5883/#444 재발, docs/solutions/claude-cli-token-dead.md 승격)가 있어,
 
 **주의:** runner workspace 재생성 시 로컬 branch 가 사라져 커밋이 dangling
 상태가 될 수 있다 (2026-11-23 실제 발생 — `git branch <브랜치명> <해시>` 로
-복구). 그래서 이 표의 커밋 해시가 유일한 복구 수단이다.
+복구. **2026-12-06 2차 소실 → 같은 명령으로 재복구**). 그래서 이 표의 커밋
+해시가 유일한 복구 수단이다.
 **patch 가 실제로 push 됐는지 다음 세션이 `git log origin/main` 으로 확인하고
 반영됐으면 이 표에서 줄을 지울 것.**
 

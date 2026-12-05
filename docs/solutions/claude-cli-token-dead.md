@@ -1,6 +1,11 @@
 # claude-cli-token-dead — usage limit을 인증 만료로 오분류하는 critical 오발화
 
-**fingerprint:** `claude-cli-token-dead-*` (4회 재발로 docs/solutions/ 승격)
+**fingerprint:** `claude-cli-token-dead-*` (4회 재발로 docs/solutions/ 승격, 5번째는 최초 진짜 양성)
+
+> **주의:** 이 fingerprint 는 서로 다른 두 원인을 포괄한다 —
+> ① usage/weekly limit 오분류 (1~4번째, relogin 무효),
+> ② 진짜 OAuth 세션 만료 (5번째, relogin 유효).
+> incident 수신 시 stdout 문구로 먼저 구분할 것 (아래 교훈 참조).
 
 ## 증상
 
@@ -20,6 +25,7 @@ critical incident (`claude-cli-token-dead-<date>`) 를 허브로 dispatch 하고
 | 2026-09-11 | #429 | 재발 — 패치 미반영 |
 | 2026-10-17 | #4725 / #440 | 재발 — 패치 95b0d10f 작성, push 거부로 로컬만. pending-manual-patches.md 신설 |
 | 2026-11-19 | hub#5883 / #444 | **4번째 재발** — 패치 여전히 origin/main 미반영 |
+| 2026-12-02 | hub#6027 / #454 | **5번째 — 계열 최초 진짜 OAuth 만료** ("OAuth session expired and could not be refreshed"). relogin runbook 이 이번엔 유효했고 재인증으로 해소. 2026-12-06 `claude --print 'ok'` 정상 확인. 패치 95b0d10f 는 여전히 origin/main 미반영 + pending 브랜치 또 소실 → 재복구 |
 
 ## 근본 원인 (2단)
 
@@ -29,7 +35,9 @@ critical incident (`claude-cli-token-dead-<date>`) 를 허브로 dispatch 하고
    부재로 `git push origin main` 항상 거부 → 4개월간 미반영. 게다가 runner
    workspace 재생성 시 `pending/token-monitor-claude-fix` 브랜치가 사라져
    커밋이 dangling 상태로 추적까지 끊겼다 (2026-11-23 세션에서
-   `git branch pending/token-monitor-claude-fix 95b0d10f` 로 복구).
+   `git branch pending/token-monitor-claude-fix 95b0d10f` 로 복구.
+   **2026-12-06 또 소실 확인 → 같은 명령으로 2차 재복구.** workspace 재생성
+   때마다 반복될 구조 — push 반영만이 근본 해결).
 
 ## 해결
 
@@ -52,3 +60,9 @@ critical incident (`claude-cli-token-dead-<date>`) 를 허브로 dispatch 하고
   기록 덕분에 복구 가능했다).
 - 이 fingerprint 의 incident 가 또 오면: stdout 에 limit 문구 있는지 먼저
   확인 → 있으면 relogin 하지 말고 reset 대기 + 이 문서 참조.
+- stdout 이 "OAuth session expired and could not be refreshed" 면 진짜 인증
+  만료 (5번째 케이스) — relogin runbook 그대로 유효. 오분류 이력 4회 때문에
+  진짜 양성까지 의심하지 말 것: 문구가 명확하면 즉시 재인증이 맞다.
+- lesson 박제는 3일 내에: 허브 D5 cron 이 fingerprint 매칭으로 미해결
+  reminder (#454 처럼) 를 쏜다. 재인증으로 상황 끝났어도 lesson commit 은
+  별도 의무.
