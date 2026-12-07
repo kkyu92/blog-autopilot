@@ -20,4 +20,7 @@ hub#5883/#444 재발, docs/solutions/claude-cli-token-dead.md 승격)가 있어,
 
 | 로컬 브랜치 | 파일 | 내용 | 상태 |
 |---|---|---|---|
-| `pending/token-monitor-claude-fix` (95b0d10f) | `.github/workflows/token-monitor-claude.yml` | weekly/usage limit → severity `warning` 분리 (critical 오발화 방지, closes #440) | 로컬 커밋만 완료. `git push origin main` 거부됨 — 본인 자격증명으로 `git merge pending/token-monitor-claude-fix && git push origin main` 필요 |
+| (없음) | | | |
+
+반영 이력:
+- 2026-12-07 `pending/token-monitor-claude-fix` (95b0d10f) → home-mbp 본인 자격증명으로 origin/main 반영 완료 (workflow 파일만 cherry-pick). 이 행은 추적 종료.

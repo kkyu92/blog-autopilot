@@ -47,6 +47,26 @@ jobs:
           STDERR_SNIPPET=$(head -c 300 /tmp/claude-probe.err 2>/dev/null || echo "(no stderr)")
           STDOUT_SNIPPET=$(head -c 300 /tmp/claude-probe.out 2>/dev/null || echo "(no stdout)")
 
+          # weekly/usage limit 은 인증 만료가 아니라 사용량 한도 — relogin 무효, reset 대기만 가능.
+          # src/lib/healthcheck.ts isTransient() 와 동일 패턴 (2026-07-28 lesson, closes #415).
+          # 이 분기 없이 critical 로만 보내 2026-07-24/25, 2026-09-11(#429), 2026-10-17(#4725) 세 차례
+          # 동일 fingerprint 오발화 재발 — docs/ops/pending-manual-patches.md 참고.
+          if echo "${STDOUT_SNIPPET}${STDERR_SNIPPET}" | grep -qiE "weekly limit|usage limit"; then
+            dispatch \
+              "Claude CLI 사용량 한도 도달 — 재인증 불필요, reset 대기" \
+              "claude --print 'ok' 실패 (weekly/usage limit). relogin 무효 — 메시지의 reset 시각까지 대기.
+
+          stderr: ${STDERR_SNIPPET}
+          stdout: ${STDOUT_SNIPPET}
+
+          Runbook: https://github.com/kkyu92/blog-autopilot/blob/main/docs/runbook/claude-cli-renewal.md
+
+          Run: ${RUN_URL}" \
+              "warning" \
+              "claude-cli-usage-limit-${TODAY}"
+            exit 0
+          fi
+
           dispatch \
             "Claude CLI 인증 실패 — self-hosted runner healthcheck 불가" \
             "claude --print 'ok' 실패. 다음 KST 01:17 cron 에서 healthcheck fail → 전체 publish skip 위험.
