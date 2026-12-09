@@ -1,8 +1,9 @@
 name: Auto-publish
 
 on:
-  schedule:
-    - cron: '17 16 * * *'  # 매일 KST 01:17 (UTC 16:17) — paperclip 시절 패턴, 외부 API 트래픽 한가
+  # schedule 제거 (2026-12-10): GitHub schedule 이 6~21시간 지연/누락 → 이 맥 launchd 가
+  # 매일 KST 01:17 에 workflow_dispatch (scripts/trigger-workflow.sh, com.user.blog-trigger-publish).
+  # inputs 기본값 (all / 2 / normal / home) = 기존 cron 동작과 동일.
   workflow_dispatch:
     inputs:
       niche:
