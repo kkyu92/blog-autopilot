@@ -43,6 +43,10 @@ jobs:
         run: node scripts/gsc-fetch.mjs --days=1
 
       - name: GA4 daily fetch (Phase 3 — monetization closed loop)
+        # 2026-12-09 비활성화: GA4_PROPERTY_ID_* / GA_SERVICE_ACCOUNT_KEY_PATH secret 미설정으로
+        # 5/22 도입 이후 한 번도 동작 안 함. GSC 색인 0건이라 수집할 트래픽도 없음.
+        # GSC 색인 회복 후 secret 등록하고 이 줄 제거해서 다시 켤 것.
+        if: false
         continue-on-error: true  # GA4 fetch fail 해도 daily-check 결과 보존
         env:
           GA4_PROPERTY_ID_APT: ${{ secrets.GA4_PROPERTY_ID_APT }}
