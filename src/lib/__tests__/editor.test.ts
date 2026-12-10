@@ -706,3 +706,33 @@ describe('editor.review — 미완성 자리표시 (12/10 RC)', () => {
     expect(result.feedback).toContain('CRITICAL PLACEHOLDER');
   });
 });
+
+describe('editor.review — 수치 산술 검증 (#458)', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('LLM 이 approved 여도 변동률 계산 오류 있으면 revision_needed + numeric_mismatch_count', async () => {
+    const { callClaude } = await import('../llm');
+    const { factcheck } = await import('../factcheck');
+    vi.mocked(callClaude).mockResolvedValue(
+      JSON.stringify({ status: 'approved', quality_score: 90, final_html: '<p>x</p>' }),
+    );
+    vi.mocked(factcheck).mockResolvedValue({ verdict: 'pass' } as never);
+    const { review } = await import('../editor');
+    const draft = {
+      title: '분당 아파트 시세 정리',
+      content_html: '<p>평균 매매가는 5억에서 6억으로 30% 상승했습니다(국토교통부 실거래가).</p>',
+      word_count: 1900,
+      image_slots: [
+        { slot_id: 'img-1', search_query: 'a', alt_text: 'a' },
+        { slot_id: 'img-2', search_query: 'b', alt_text: 'b' },
+      ],
+      keyword: '분당 아파트 시세',
+    };
+    const result = await review({ draft, niche: 'AS' });
+    expect(result.verdict).toBe('revision_needed');
+    expect(result.numeric_mismatch_count).toBe(1);
+    expect(result.feedback).toContain('CRITICAL NUMERIC');
+  });
+});

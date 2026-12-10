@@ -278,6 +278,11 @@ async function writeAndReview(
             `editor_reject_placeholder (attempt 1 score=${lastReview.score}, placeholders=${lastReview.placeholder_count}, attempt 2 schema fail)`,
           );
         }
+        if ((lastReview.numeric_mismatch_count ?? 0) > 0) {
+          throw new Error(
+            `editor_reject_numeric (attempt 1 score=${lastReview.score}, mismatches=${lastReview.numeric_mismatch_count}, attempt 2 schema fail)`,
+          );
+        }
         console.log(
           `[${niche}] writer attempt 2 schema fail but attempt 1 soft-pass-able (score=${lastReview.score}) — salvaging attempt 1 draft`,
         );
@@ -345,6 +350,12 @@ async function writeAndReview(
     if ((lastReview.placeholder_count ?? 0) > 0) {
       throw new Error(
         `editor_reject_placeholder (last score=${lastReview.score}, placeholders=${lastReview.placeholder_count})`,
+      );
+    }
+    // 2026-12-10 #458: 변동률 산술 오류 남은 채 soft-pass 발행 차단.
+    if ((lastReview.numeric_mismatch_count ?? 0) > 0) {
+      throw new Error(
+        `editor_reject_numeric (last score=${lastReview.score}, mismatches=${lastReview.numeric_mismatch_count})`,
       );
     }
     console.log(

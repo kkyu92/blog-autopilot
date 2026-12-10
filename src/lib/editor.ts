@@ -2,6 +2,7 @@ import { callClaude } from './llm';
 import { factcheck } from './factcheck';
 import { buildCurrentDateHeader, findOutdatedYearInTitle, getCurrentDate } from './current-date';
 import { findUnfinishedPlaceholders } from './placeholders';
+import { findNumericMismatches } from './numeric-check';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -150,6 +151,8 @@ export interface EditorReviewResult {
   // 2026-12-10: 본문/FAQ/meta 에 남은 미완성 자리표시 ('약 ○○○가구', 'X억대', '공고 확인 예정') 수.
   // >0 면 점수와 무관하게 writeAndReview soft-pass / salvage 차단 (src/lib/placeholders.ts).
   placeholder_count?: number;
+  // 2026-12-10 #458: 변동률 산술 오류 ('5억에서 6억으로 30% 상승') 수. >0 면 soft-pass / salvage 차단.
+  numeric_mismatch_count?: number;
   final_html?: string;           // from LLM persona output, present when LLM approves (status='approved')
   final_meta?: {                 // from LLM persona output, present when LLM approves
     title: string;
@@ -196,6 +199,15 @@ export async function review(input: EditorReviewInput): Promise<EditorReviewResu
       `[CRITICAL PLACEHOLDER] 미완성 자리표시 ${placeholderHits.length}건: ${placeholderHits.slice(0, 5).join(' / ')}. ` +
         `○○·X억·OO가구 같은 기호나 '확인 예정' 같은 메모 문구를 쓰지 말 것. 확인 불가 수치는 문장에서 빼고 ` +
         `"정확한 공급 규모는 입주자 모집공고에서 확인할 수 있습니다"처럼 독자 행동 안내로 쓸 것.`,
+    );
+  }
+
+  // Step 1d: 수치 산술 검증 (#458 — "A에서 B로 X% 상승" 계산 오류·방향 오류). 결정론적 hard reject.
+  const numericHits = findNumericMismatches(draft.content_html);
+  if (numericHits.length > 0) {
+    issues.push(
+      `[CRITICAL NUMERIC] 변동률 계산 오류 ${numericHits.length}건: ${numericHits.slice(0, 5).join(' / ')}. ` +
+        `시작값·종료값과 변동률이 맞도록 고치거나, 확신이 없으면 변동률 표기를 빼고 두 수치만 쓸 것.`,
     );
   }
 
@@ -330,6 +342,7 @@ export async function review(input: EditorReviewInput): Promise<EditorReviewResu
     ...(modifiedHtml !== undefined && { modified_html: modifiedHtml }),
     ...(factcheckCriticalCount > 0 && { factcheck_critical_count: factcheckCriticalCount }),
     ...(placeholderHits.length > 0 && { placeholder_count: placeholderHits.length }),
+    ...(numericHits.length > 0 && { numeric_mismatch_count: numericHits.length }),
   };
 
   // Combine all failure signals

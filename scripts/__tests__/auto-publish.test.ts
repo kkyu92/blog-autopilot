@@ -757,6 +757,34 @@ describe('auto-publish.ts integration (7 시나리오)', () => {
     expect(bloggerPublish).not.toHaveBeenCalled();
   });
 
+  it('Scenario 13 (#458): attempt 2 모두 revision_needed + score≥70 + numeric_mismatch_count>0 → soft-pass 차단', async () => {
+    const { pickQueue } = await import('../../src/lib/trends');
+    const { checkAndResolve } = await import('../../src/lib/dedup');
+    const { callClaude } = await import('../../src/lib/llm');
+    const { review } = await import('../../src/lib/editor');
+    const { fetchForSlots } = await import('../../src/lib/images');
+    const { publishScheduled: bloggerPublish } = await import('../../src/lib/blogger');
+
+    vi.mocked(pickQueue).mockResolvedValue([mockCandidate({ keyword: '분당 아파트 시세' })]);
+    vi.mocked(checkAndResolve).mockResolvedValue({ action: 'pass', reason: '신규' });
+    vi.mocked(callClaude)
+      .mockResolvedValueOnce(mockDraftJson({ slug: 'bundang-1' }))
+      .mockResolvedValueOnce(mockDraftJson({ slug: 'bundang-1' }));
+    vi.mocked(review).mockResolvedValue({
+      verdict: 'revision_needed',
+      score: 82,
+      feedback: '[CRITICAL NUMERIC] 변동률 계산 오류 1건',
+      numeric_mismatch_count: 1,
+    });
+    vi.mocked(fetchForSlots).mockResolvedValue(mockImageResults());
+
+    const { runMain } = await import('../auto-publish');
+    const code = await runMain(['node', 'auto-publish.ts', '--niche=AS', '--slot-count=1']);
+
+    expect(code).toBe(1);
+    expect(bloggerPublish).not.toHaveBeenCalled();
+  });
+
   it('Scenario 12b (12/10 RC): attempt 2 schema fail + attempt 1 score≥70 + placeholder_count>0 → salvage 차단', async () => {
     const { pickQueue } = await import('../../src/lib/trends');
     const { checkAndResolve } = await import('../../src/lib/dedup');
