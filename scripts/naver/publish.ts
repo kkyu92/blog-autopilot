@@ -272,7 +272,7 @@ async function openPublishLayer(page: Page, f: Frame, row: NaverQueueRow, visibi
     await page.keyboard.press('Enter');
     await sleep(200);
   }
-  const finalTags = (await tagText()).match(/#[^\s#]+/g) ?? [];
+  const finalTags: string[] = (await tagText()).match(/#[^\s#]+/g) ?? [];
   log(`태그 ${finalTags.length}개: ${finalTags.join(' ')}`);
   if (finalTags.includes('#첫글')) throw new Error('기본 태그 #첫글 이 지워지지 않음');
 
