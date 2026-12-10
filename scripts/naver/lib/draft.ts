@@ -185,3 +185,18 @@ export function readabilityIssues(html: string, cards: { kind?: string; lines?: 
   if (dup.length) errs.push(`카드 항목이 표 내용과 같음 ${dup.length}개 ("${dup[0]}") → 체크리스트·결론·비교로 바꿀 것`);
   return errs;
 }
+
+/**
+ * 본문 문단 사이에 빈 줄을 넣는다 (스타일 가이드: 한 문단 1~2문장, 문단 사이 빈 줄).
+ * blockquote·table·목록 안은 건드리지 않는다. FAQ 의 Q 문단 뒤(바로 답이 오는 자리)는 붙여 둔다.
+ */
+export function spaceParagraphs(html: string): string {
+  const EMPTY = '<p><br></p>';
+  const tokens = html.split(/(<blockquote[\s\S]*?<\/blockquote>|<table[\s\S]*?<\/table>|<ul[\s\S]*?<\/ul>|<ol[\s\S]*?<\/ol>)/);
+  return tokens
+    .map((t) => {
+      if (/^<(blockquote|table|ul|ol)/.test(t)) return t;
+      return t.replace(/(<p[^>]*>[\s\S]*?<\/p>)(?=\s*<p)/g, (m) => (/<b>\s*Q\./.test(m) ? m : m + EMPTY));
+    })
+    .join('');
+}

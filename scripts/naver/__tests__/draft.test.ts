@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkDraft, headingFit, readabilityIssues, imageMarkers, normalizeSizes, styleTables, visibleText, type NaverDraft } from '../lib/draft';
+import { checkDraft, headingFit, readabilityIssues, spaceParagraphs, imageMarkers, normalizeSizes, styleTables, visibleText, type NaverDraft } from '../lib/draft';
 import { parseList } from '../lib/sources';
 
 const para = (t: string) => `<p><span style="font-size:16px">${t}</span></p>`;
@@ -115,5 +115,12 @@ describe('readabilityIssues', () => {
     expect(errs.join('\n')).toMatch(/요약 상자 줄이 김 1개/);
     expect(errs.join('\n')).toMatch(/강조 8곳/);
     expect(errs.join('\n')).toMatch(/카드 항목이 표 내용과 같음/);
+  });
+});
+
+describe('spaceParagraphs', () => {
+  it('본문 문단 사이에만 빈 줄, 표·인용·Q 뒤는 그대로', () => {
+    const out = spaceParagraphs('<p>a</p><p>b</p><blockquote><p>x</p><p>y</p></blockquote><p><b>Q. 질문</b></p><p>A. 답</p><p>c</p>');
+    expect(out).toBe('<p>a</p><p><br></p><p>b</p><blockquote><p>x</p><p>y</p></blockquote><p><b>Q. 질문</b></p><p>A. 답</p><p><br></p><p>c</p>');
   });
 });

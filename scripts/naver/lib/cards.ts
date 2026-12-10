@@ -43,7 +43,7 @@ export function cardHtml(card: Card, paletteIdx: number): string {
         .map(
           (l, i) => `<div style="display:flex;align-items:flex-start;margin-top:${i ? 28 : 0}px">
         <div style="flex:none;width:52px;height:52px;border-radius:26px;background:${p.accent};color:#fff;font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center">${i + 1}</div>
-        <div style="margin-left:24px;padding-top:6px;font-size:34px;line-height:1.4;font-weight:600;color:${p.sub};word-break:keep-all">${esc(l)}</div></div>`,
+        <div style="margin-left:24px;padding-top:6px;font-size:34px;line-height:1.4;font-weight:600;color:${p.sub};word-break:keep-all">${esc(l.replace(/^\s*\d+\s*[.)]\s*/, ''))}</div></div>`, // 원형 번호와 겹치는 '1.' 제거
         )
         .join('')}
     </div>`;

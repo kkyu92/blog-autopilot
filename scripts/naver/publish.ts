@@ -11,7 +11,7 @@ import {
   expireStale, getRow, kstDate, rowForSlot, rowsInStatus, updateRow,
   type NaverQueueRow, type NaverSlot,
 } from './lib/queue';
-import { countTag, imageMarkers, normalizeSizes, styleTables } from './lib/draft';
+import { countTag, imageMarkers, normalizeSizes, spaceParagraphs, styleTables } from './lib/draft';
 
 // 12/10 dizzzdevil 탈퇴 → 당분간 apt_signal 블로그(부동산 글과 공존)에서 발행. 2027-01 이후 새 아이디(sik2eee)로 이전 예정.
 const BLOG_ID = process.env.NAVER_BLOG_ID ?? 'apt_signal';
@@ -206,7 +206,7 @@ async function fillEditor(page: Page, f: Frame, row: NaverQueueRow) {
       await uploadImage(page, f, n, images[n - 1]);
       await caretToEnd(page, f);
     } else if (parts[k].trim()) {
-      await pasteHtml(page, styleTables(normalizeSizes(parts[k])));
+      await pasteHtml(page, spaceParagraphs(styleTables(normalizeSizes(parts[k]))));
     }
   }
   await sleep(1500);
