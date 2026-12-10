@@ -11,7 +11,7 @@ Mode: Builder
 - **블로거 3곳**: 기존 구글 블로거 블로그. AS(부동산), TS(여행), HS(건강). 매일 01:17 GitHub Actions 런(`scripts/auto-publish.ts`)이 6편을 발행한다.
 - **NV**: 이 설계에서 새로 만드는 네이버 블로그용 원고 묶음(생활 경제).
 - **스마트에디터 ONE**: 네이버 블로그 글쓰기 화면. 공식 글쓰기 API가 없어 이 화면을 Playwright로 조작한다.
-- **logNo**: 네이버 블로그 글 번호. 글 주소 `blog.naver.com/dizzzdevil/{logNo}`의 끝 숫자.
+- **logNo**: 네이버 블로그 글 번호. 글 주소 `blog.naver.com/dizzzdevilsik2eee/{logNo}`의 끝 숫자.
 - **NID_AUT**: 네이버 로그인 쿠키. 없으면 로그아웃 상태다.
 - **문장 규칙**: 발행 글에서 AI 말투를 없애는 규칙. 개인 스킬 `polish-ko`(MIT 공개본 fluent-korean 기반)에서 왔고, `prompts/agents/content-writer.md`의 Rule 21과 `content-editor.md` 채점 항목에 들어 있다.
 
@@ -19,7 +19,7 @@ Mode: Builder
 
 블로거 3곳은 AdSense에서 "가치 없는 콘텐츠"로 반복 반려됐고 GSC 색인은 0건이다. 그래서 네이버 블로그를 함께 운영해 수익 경로를 하나 더 만든다. 예전에는 공식 API가 없어 포기했다. 이번에는 브라우저 자동화로 발행한다.
 
-- 블로그: https://blog.naver.com/dizzzdevil, 이름 "식이", 주제 비즈니스·경제
+- 블로그: https://blog.naver.com/dizzzdevilsik2eee (12/10 dizzzdevil 에서 변경, 1회 한정. 의도 sik2eee 였으나 입력 실수), 이름 "식이", 주제 비즈니스·경제
 - 카테고리: 정부 지원금·정책 / 생활·소비 / 금융·세금
 - 수익 목표: 애드포스트. 공개 자료 기준으로 개설 90일, 공개 글 30~50편, 일 방문자 100명 안팎이 필요하다.
 
@@ -123,7 +123,7 @@ Mode: Builder
   - 임시저장 복원 창은 예상한 화면이므로 "취소"로 닫고 계속한다.
 - **logNo**: 발행 뒤 mainFrame URL(`PostView` 또는 `/{logNo}`)에서 읽는다. 못 읽으면 글 목록에서 제목으로 찾는다. 그래도 없으면 `verify_failed`로 처리하고 알린다.
 - **화면 점검**
-  - 공개 글은 비로그인 헤드리스로 `m.blog.naver.com/dizzzdevil/{logNo}`를 연다. 비공개 시험 글은 로그인 프로필로 연다.
+  - 공개 글은 비로그인 헤드리스로 `m.blog.naver.com/dizzzdevilsik2eee/{logNo}`를 연다. 비공개 시험 글은 로그인 프로필로 연다.
   - 비교 기준은 세 가지다. `se-l-quotation_line` 개수와 원고 소제목 수가 같아야 하고, `se-table` 개수와 표 수가 같아야 하며, `se-image` 개수가 원고 이미지 수 이상이어야 한다.
   - 요약 상자 등 다른 인용구 모양은 개수 비교에서 뺀다.
 - **알림**: `gh issue create --label naver-alert`(맥북의 gh 로그인 사용, 라벨은 생성 완료). 내용은 슬롯, 큐 id, 단계, 오류 문구, 화면 파일 경로다. gh 실패 시 `~/logs/naver-alert.log`에만 남는다.

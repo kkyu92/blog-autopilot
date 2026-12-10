@@ -13,7 +13,8 @@ import {
 } from './lib/queue';
 import { countTag, imageMarkers, normalizeSizes, styleTables } from './lib/draft';
 
-const BLOG_ID = 'dizzzdevil';
+// 12/10 블로그 주소 변경 (dizzzdevil → dizzzdevilsik2eee, 1회 한정·되돌릴 수 없음). 의도는 sik2eee 였으나 입력칸 기존값에 이어 입력되는 실수.
+const BLOG_ID = process.env.NAVER_BLOG_ID ?? 'dizzzdevilsik2eee';
 const PROFILE = path.join(os.homedir(), '.naver-blog-profile');
 const SHOT_DIR = path.join(os.homedir(), 'naver-blog-data', 'shots');
 // 무작위 대기 상한: 재시도 10분을 더해도 창(am 07:30~09:30, pm 18:00~21:00) 안에 들어가게
