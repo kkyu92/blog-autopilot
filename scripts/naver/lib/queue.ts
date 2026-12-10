@@ -82,7 +82,8 @@ export function kstDate(d: Date = new Date()): string {
 export function recentKeywords(days = 90): { keyword: string; source_id: string | null; title: string }[] {
   return openQueueDb()
     .prepare(
-      `SELECT keyword, source_id, title FROM naver_queue WHERE created_at >= datetime('now', ?)`,
+      // 발행되지 않고 만료된 원고(시험 글·기한 지난 원고)는 주제 중복 제외 대상에서 뺀다
+      `SELECT keyword, source_id, title FROM naver_queue WHERE created_at >= datetime('now', ?) AND status != 'expired'`,
     )
     .all(`-${days} days`) as { keyword: string; source_id: string | null; title: string }[];
 }
