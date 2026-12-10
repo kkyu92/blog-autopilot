@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest';
+import { checkDraft, imageMarkers, visibleText, type NaverDraft } from '../lib/draft';
+import { parseList } from '../lib/sources';
+
+const para = (t: string) => `<p><span style="font-size:16px">${t}</span></p>`;
+const head = (t: string) => `<blockquote><p><span style="font-size:19px"><b>${t}</b></span></p></blockquote>`;
+const table = `<table><tr><th>항목</th><th>내용</th></tr><tr><td>대상</td><td>근로자</td></tr></table>`;
+const filler = '연말정산 자료는 회사가 1월 14일까지 근로자 명단을 등록하면 국세청이 한 번에 제공합니다. '.repeat(9);
+
+function good(): NaverDraft {
+  const body = [
+    '<p>[[IMG:1]]</p>',
+    para('연말정산 자료를 회사가 한 번에 받으려면 1월 14일까지 근로자 명단을 등록해야 합니다.'),
+    `<blockquote><p>대상: 근로자</p><p>기한: 1월 14일</p><p>2026년 12월 기준, 출처: 국세청</p></blockquote>`,
+    head('누가 신청하나요?'), para(filler), table,
+    '<p>[[IMG:2]]</p>',
+    head('언제까지 하나요?'), para(filler),
+    head('어떻게 신청하나요?'), para(filler), table,
+    '<p>[[IMG:3]]</p>',
+    head('많이 하는 실수는 무엇인가요?'), para(filler),
+    head('자주 묻는 질문'), '<p><b>Q. 개인도 하나요?</b></p>', para('A. 회사가 신청합니다.'), para(filler),
+    '<p><a href="https://www.korea.kr/news/policyNewsView.do?newsId=1">정책브리핑 원문</a></p>',
+  ].join('');
+  return {
+    keyword: '연말정산 간소화',
+    title: '연말정산 자료 일괄제공, 1월 14일까지 회사가 할 일과 근로자 확인 사항',
+    content_html: body,
+    cards: [1, 2, 3].map((i) => ({ kind: i === 1 ? 'cover' : 'points', heading: `카드 ${i}`, lines: ['한 줄'], source: '국세청' })),
+    tags: ['연말정산', '간소화', '국세청', '홈택스', '근로자', '회사', '명단', '일괄제공', '공제', '13월의월급'],
+  } as NaverDraft;
+}
+
+describe('checkDraft', () => {
+  it('정상 원고는 통과', () => {
+    const d = good();
+    expect(visibleText(d.content_html).length).toBeGreaterThanOrEqual(2500);
+    expect(checkDraft(d)).toEqual([]);
+  });
+
+  it('금지 문구·엠대시·자리표시를 잡는다', () => {
+    const d = good();
+    d.content_html += para('이 글에서는 알아보겠습니다 — 약 ○○○가구');
+    const errs = checkDraft(d).join(' | ');
+    expect(errs).toMatch(/알아보겠습니다/);
+    expect(errs).toMatch(/엠대시/);
+    expect(errs).toMatch(/자리표시/);
+  });
+
+  it('이미지 표식 순서와 카드 수가 다르면 실패', () => {
+    const d = good();
+    d.cards = d.cards.slice(0, 2).concat(d.cards[0], d.cards[0]);
+    expect(checkDraft(d).join(' ')).toMatch(/이미지 표식/);
+  });
+
+  it('div·class 는 허용하지 않는다', () => {
+    const d = good();
+    d.content_html += '<div class="box">x</div>';
+    const errs = checkDraft(d).join(' ');
+    expect(errs).toMatch(/허용되지 않은 태그: div/);
+    expect(errs).toMatch(/class/);
+  });
+
+  it('imageMarkers 는 등장 순서를 돌려준다', () => {
+    expect(imageMarkers('<p>[[IMG:2]]</p><p>[[IMG:1]]</p>')).toEqual([2, 1]);
+  });
+});
+
+describe('parseList', () => {
+  it('정책뉴스 목록에서 id·제목·날짜·부처를 뽑는다', () => {
+    const html = `<ul><li><a href="/news/policyNewsView.do?newsId=148977037"><strong>연말정산 자료 일괄제공</strong></a>
+      <span class="source">2026-12-02 국세청</span></li></ul>`;
+    expect(parseList(html)).toEqual([
+      { newsId: '148977037', title: '연말정산 자료 일괄제공', date: '2026-12-02', dept: '국세청', url: 'https://www.korea.kr/news/policyNewsView.do?newsId=148977037' },
+    ]);
+  });
+});

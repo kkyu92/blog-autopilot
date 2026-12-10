@@ -1,0 +1,8 @@
+{
+  "name": "naver-publisher",
+  "private": true,
+  "description": "네이버 블로그 발행 전용 의존성. 루트 lockfile(러너용)과 분리.",
+  "dependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}
