@@ -676,3 +676,33 @@ describe('injectAuthorBox — 니치별 3종 로테이션', () => {
     expect(result).toContain('apt-signal');
   });
 });
+
+describe('editor.review — 미완성 자리표시 (12/10 RC)', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('LLM 이 approved 여도 본문에 ○○○가구 / 확인 예정 있으면 revision_needed + placeholder_count', async () => {
+    const { callClaude } = await import('../llm');
+    const { factcheck } = await import('../factcheck');
+    vi.mocked(callClaude).mockResolvedValue(
+      JSON.stringify({ status: 'approved', quality_score: 90, final_html: '<p>x</p>' }),
+    );
+    vi.mocked(factcheck).mockResolvedValue({ verdict: 'pass' } as never);
+    const { review } = await import('../editor');
+    const draft = {
+      title: '청라 무순위 청약 가이드',
+      content_html: '<p>단지 규모는 약 &#9675;&#9675;&#9675;가구 규모로 알려진 수준이며, 가구수는 청약홈 공고 확인 예정입니다.</p>',
+      word_count: 1900,
+      image_slots: [
+        { slot_id: 'img-1', search_query: 'a', alt_text: 'a' },
+        { slot_id: 'img-2', search_query: 'b', alt_text: 'b' },
+      ],
+      keyword: '청라 무순위 청약',
+    };
+    const result = await review({ draft, niche: 'AS' });
+    expect(result.verdict).toBe('revision_needed');
+    expect(result.placeholder_count).toBe(2);
+    expect(result.feedback).toContain('CRITICAL PLACEHOLDER');
+  });
+});

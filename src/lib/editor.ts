@@ -1,6 +1,7 @@
 import { callClaude } from './llm';
 import { factcheck } from './factcheck';
 import { buildCurrentDateHeader, findOutdatedYearInTitle, getCurrentDate } from './current-date';
+import { findUnfinishedPlaceholders } from './placeholders';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -146,6 +147,9 @@ export interface EditorReviewResult {
   // >0 면 writeAndReview soft-pass / salvage 차단 — AI slop 출처 부실 패턴이 attempt 2 도 못 고치면
   // 발행 자체를 막아 AdSense reviewer 노출 차단. 0 이면 기존 soft-warn 정책 그대로.
   factcheck_critical_count?: number;
+  // 2026-12-10: 본문/FAQ/meta 에 남은 미완성 자리표시 ('약 ○○○가구', 'X억대', '공고 확인 예정') 수.
+  // >0 면 점수와 무관하게 writeAndReview soft-pass / salvage 차단 (src/lib/placeholders.ts).
+  placeholder_count?: number;
   final_html?: string;           // from LLM persona output, present when LLM approves (status='approved')
   final_meta?: {                 // from LLM persona output, present when LLM approves
     title: string;
@@ -175,6 +179,23 @@ export async function review(input: EditorReviewInput): Promise<EditorReviewResu
     issues.push(
       `title outdated year: ${outdatedYear} (현재 연도: ${currentYear}). evergreen이면 연도 빼고, ` +
         `시의성 강한 토픽이면 ${currentYear}로 변경.`,
+    );
+  }
+
+  // Step 1c: 미완성 자리표시 (2026-12-10 RC — '약 ○○○가구 규모로 알려진', '공고 확인 예정' 발행).
+  // 결정론적 hard reject. soft-pass 차단은 placeholder_count 로 caller 에 전달.
+  const placeholderHits = findUnfinishedPlaceholders(
+    [
+      draft.content_html,
+      typeof draft.meta_description === 'string' ? draft.meta_description : '',
+      JSON.stringify(draft.faq ?? draft.faq_schema ?? ''),
+    ].join('\n'),
+  );
+  if (placeholderHits.length > 0) {
+    issues.push(
+      `[CRITICAL PLACEHOLDER] 미완성 자리표시 ${placeholderHits.length}건: ${placeholderHits.slice(0, 5).join(' / ')}. ` +
+        `○○·X억·OO가구 같은 기호나 '확인 예정' 같은 메모 문구를 쓰지 말 것. 확인 불가 수치는 문장에서 빼고 ` +
+        `"정확한 공급 규모는 입주자 모집공고에서 확인할 수 있습니다"처럼 독자 행동 안내로 쓸 것.`,
     );
   }
 
@@ -308,6 +329,7 @@ export async function review(input: EditorReviewInput): Promise<EditorReviewResu
     ...(disclaimerInserted && { disclaimer_inserted: true }),
     ...(modifiedHtml !== undefined && { modified_html: modifiedHtml }),
     ...(factcheckCriticalCount > 0 && { factcheck_critical_count: factcheckCriticalCount }),
+    ...(placeholderHits.length > 0 && { placeholder_count: placeholderHits.length }),
   };
 
   // Combine all failure signals

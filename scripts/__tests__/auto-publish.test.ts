@@ -728,6 +728,68 @@ describe('auto-publish.ts integration (7 시나리오)', () => {
     expect(bloggerPublish).not.toHaveBeenCalled();
   });
 
+  it('Scenario 12 (12/10 RC): attempt 2 모두 revision_needed + score≥70 + placeholder_count>0 → soft-pass 차단', async () => {
+    const { pickQueue } = await import('../../src/lib/trends');
+    const { checkAndResolve } = await import('../../src/lib/dedup');
+    const { callClaude } = await import('../../src/lib/llm');
+    const { review } = await import('../../src/lib/editor');
+    const { fetchForSlots } = await import('../../src/lib/images');
+    const { publishScheduled: bloggerPublish } = await import('../../src/lib/blogger');
+
+    vi.mocked(pickQueue).mockResolvedValue([mockCandidate({ keyword: '청라 무순위 청약' })]);
+    vi.mocked(checkAndResolve).mockResolvedValue({ action: 'pass', reason: '신규' });
+    vi.mocked(callClaude)
+      .mockResolvedValueOnce(mockDraftJson({ slug: 'cheongna-1' }))
+      .mockResolvedValueOnce(mockDraftJson({ slug: 'cheongna-1' }));
+    // 12/10 실제: score 79, '약 ○○○가구 규모로 알려진', '청약홈 공고 확인 예정' 남은 채 soft-pass 발행
+    vi.mocked(review).mockResolvedValue({
+      verdict: 'revision_needed',
+      score: 79,
+      feedback: '[CRITICAL PLACEHOLDER] 미완성 자리표시 2건',
+      placeholder_count: 2,
+    });
+    vi.mocked(fetchForSlots).mockResolvedValue(mockImageResults());
+
+    const { runMain } = await import('../auto-publish');
+    const code = await runMain(['node', 'auto-publish.ts', '--niche=AS', '--slot-count=1']);
+
+    expect(code).toBe(1);
+    expect(bloggerPublish).not.toHaveBeenCalled();
+  });
+
+  it('Scenario 12b (12/10 RC): attempt 2 schema fail + attempt 1 score≥70 + placeholder_count>0 → salvage 차단', async () => {
+    const { pickQueue } = await import('../../src/lib/trends');
+    const { checkAndResolve } = await import('../../src/lib/dedup');
+    const { callClaude } = await import('../../src/lib/llm');
+    const { review } = await import('../../src/lib/editor');
+    const { fetchForSlots } = await import('../../src/lib/images');
+    const { publishScheduled: bloggerPublish } = await import('../../src/lib/blogger');
+
+    vi.mocked(pickQueue).mockResolvedValue([mockCandidate({ keyword: 'AS 분양 자리표시' })]);
+    vi.mocked(checkAndResolve).mockResolvedValue({ action: 'pass', reason: '신규' });
+    const missingTitleJson = (() => {
+      const parsed = JSON.parse(mockDraftJson()) as Record<string, unknown>;
+      delete parsed.title;
+      return JSON.stringify(parsed);
+    })();
+    vi.mocked(callClaude)
+      .mockResolvedValueOnce(mockDraftJson({ slug: 'as-placeholder-salvage' }))
+      .mockResolvedValueOnce(missingTitleJson);
+    vi.mocked(review).mockResolvedValueOnce({
+      verdict: 'revision_needed',
+      score: 82,
+      feedback: '[CRITICAL PLACEHOLDER] 미완성 자리표시 1건',
+      placeholder_count: 1,
+    });
+    vi.mocked(fetchForSlots).mockResolvedValue(mockImageResults());
+
+    const { runMain } = await import('../auto-publish');
+    const code = await runMain(['node', 'auto-publish.ts', '--niche=AS', '--slot-count=1']);
+
+    expect(code).toBe(1);
+    expect(bloggerPublish).not.toHaveBeenCalled();
+  });
+
   it('Scenario 11c (5/29 AdSense baseline): factcheck_critical_count=0 + score≥70 → 기존 soft-pass 정책 유지', async () => {
     const { pickQueue } = await import('../../src/lib/trends');
     const { checkAndResolve } = await import('../../src/lib/dedup');
