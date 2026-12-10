@@ -2,12 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>com.user.naver-publish-am</string>
-  <key>ProgramArguments</key>
-  <array><string>/bin/bash</string><string>/Users/g00368/projects/blog-autopilot/scripts/naver/run.sh</string><string>publish --slot=am</string></array>
-  <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>30</integer></dict>
-  <key>StandardOutPath</key><string>/Users/g00368/logs/naver-publish-am.log</string>
-  <key>StandardErrorPath</key><string>/Users/g00368/logs/naver-publish-am.log</string>
+	<key>Label</key>
+	<string>com.user.naver-publish-am</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/bash</string>
+		<string>/Users/g00368/projects/blog-autopilot/scripts/naver/run.sh</string>
+		<string>publish</string>
+		<string>--slot=am</string>
+	</array>
+	<key>StandardErrorPath</key>
+	<string>/Users/g00368/logs/naver-publish-am.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/g00368/logs/naver-publish-am.log</string>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>7</integer>
+		<key>Minute</key>
+		<integer>30</integer>
+	</dict>
 </dict>
 </plist>
