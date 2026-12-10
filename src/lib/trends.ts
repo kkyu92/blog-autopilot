@@ -184,6 +184,7 @@ export function decodeHtmlEntities(str: string): string {
 // ── LLM 기반 키워드 큐 (pickQueue) ──
 
 import { callClaude } from './llm';
+import { guardUntrustedItems, detectPromptInjection, sanitizeUntrustedText, UNTRUSTED_DATA_NOTICE } from './prompt-guard';
 import { aggregateAsSignals, type RealEstateSignal } from './realestate-news';
 import { aggregateWsSignals, type WellnessSignal } from './wellness-news';
 import { aggregateTsSignals, type TravelSignal } from './travel-news';
@@ -290,6 +291,12 @@ export async function pickQueue(opts: PickQueueOptions): Promise<KeywordCandidat
     }
   }
 
+  // #457 프롬프트 인젝션 방어: 외부 수집 텍스트 정화 + 인젝션 의심 항목 drop
+  dailyTrends = guardUntrustedItems(dailyTrends, ['keyword', 'trafficVolume'], 'daily_trends', 100);
+  realestate = guardUntrustedItems(realestate, ['title', 'source'], 'realestate_news');
+  wellness = guardUntrustedItems(wellness, ['title', 'source'], 'wellness_news');
+  travel = guardUntrustedItems(travel, ['title', 'source'], 'travel_news');
+
   const recentKeywords = opts.recent_published_keywords ?? [];
 
   const userMessage = JSON.stringify({
@@ -326,6 +333,7 @@ export async function pickQueue(opts: PickQueueOptions): Promise<KeywordCandidat
       : {}),
     ...(recentKeywords.length > 0 ? { recent_published_keywords: recentKeywords } : {}),
     instruction:
+      UNTRUSTED_DATA_NOTICE +
       'CRITICAL: niche_definition_yaml에 정의된 categories 중 하나에 속하는 키워드만 선택하라. ' +
       '예: WS=건강/의료(질환·증상·영양·운동·의약품·정신건강·예방·가족건강·라이프스타일), ' +
       'TS=여행/레저(국내·해외·숙소·항공·액티비티·여행팁·맛집·여행정보), ' +
@@ -375,7 +383,7 @@ export async function pickQueue(opts: PickQueueOptions): Promise<KeywordCandidat
     throw new Error(`trends.pickQueue: unexpected LLM response shape`);
   }
 
-  let picked = candidates.slice(0, count).map(validateCandidate);
+  let picked = dropInjectedCandidates(candidates.slice(0, count).map(validateCandidate));
 
   // 5/18 fix: LLM 이 count 요구 무시하고 적게 응답하는 패턴 (특히 AS niche).
   // evidence: 5/13, 5/17, 5/18 AS slot3 queue exhausted — count=6 요청에 3 keywords 반환.
@@ -400,6 +408,7 @@ export async function pickQueue(opts: PickQueueOptions): Promise<KeywordCandidat
         : {}),
       recent_published_keywords: augmentedRecent,
       instruction:
+        UNTRUSTED_DATA_NOTICE +
         `FALLBACK retry — 직전 응답이 ${picked.length}/${count} 만 반환됨. ` +
         `${shortage}개 추가 키워드를 picked + recent 와 완전히 다른 각도로 제시하라. ` +
         `niche categories 안에서 시즌성·검색량 높은 evergreen 으로 fallback 가능. ` +
@@ -417,7 +426,7 @@ export async function pickQueue(opts: PickQueueOptions): Promise<KeywordCandidat
           ? fbParsed
           : (fbParsed.keywords ?? fbParsed.candidates ?? fbParsed.daily_queue ?? fbParsed.queue ?? []);
         if (Array.isArray(fbCandidates)) {
-          const additional = fbCandidates.slice(0, shortage).map(validateCandidate);
+          const additional = dropInjectedCandidates(fbCandidates.slice(0, shortage).map(validateCandidate));
           picked = [...picked, ...additional];
           console.log(`[trends] pickQueue ${opts.niche}: fallback returned ${additional.length} — total ${picked.length}/${count}`);
         }
@@ -430,13 +439,25 @@ export async function pickQueue(opts: PickQueueOptions): Promise<KeywordCandidat
   return picked;
 }
 
+// #457: LLM 출력 키워드는 writer 프롬프트로 그대로 넘어가므로 2차 방어선.
+// 외부 데이터 인젝션이 trend-hunter 를 뚫고 키워드에 지시문을 실어 보낸 경우 drop.
+function dropInjectedCandidates(list: KeywordCandidate[]): KeywordCandidate[] {
+  return list.filter((c) => {
+    if (c.keyword.length === 0 || detectPromptInjection(c.keyword)) {
+      console.warn(`[prompt-guard] pickQueue: 인젝션 의심/빈 키워드 제외 — ${JSON.stringify(c.keyword.slice(0, 80))}`);
+      return false;
+    }
+    return true;
+  });
+}
+
 function validateCandidate(raw: unknown): KeywordCandidate {
   const c = raw as Record<string, unknown>;
   if (typeof c.keyword !== 'string') throw new Error('KeywordCandidate.keyword required');
   if (typeof c.priority_score !== 'number') throw new Error('KeywordCandidate.priority_score required');
 
   return {
-    keyword: c.keyword,
+    keyword: sanitizeUntrustedText(c.keyword, 100),
     category: typeof c.category === 'string' ? c.category : '',
     content_type: (c.content_type as KeywordCandidate['content_type']) ?? '정보형',
     search_volume_trend: (c.search_volume_trend as KeywordCandidate['search_volume_trend']) ?? '안정',
