@@ -350,6 +350,8 @@ async function attempt(ctx: BrowserContext, page: Page, row: NaverQueueRow, visi
   }
   updateRow(row.id, { status: 'publishing' });
   await layer.locator('button[class*="confirm_btn"]').click();
+  await sleep(3000);
+  log(`발행 클릭 3초 뒤 화면: ${await shot(page, `afterclick-${row.id}`)} url=${page.url()}`);
   try {
     const logNo = await readLogNo(page);
     if (logNo) return logNo;
