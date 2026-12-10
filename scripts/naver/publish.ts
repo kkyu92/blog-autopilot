@@ -17,8 +17,8 @@ import { countTag, imageMarkers, normalizeSizes, spaceParagraphs, styleTables } 
 const BLOG_ID = process.env.NAVER_BLOG_ID ?? 'apt_signal';
 const PROFILE = path.join(os.homedir(), '.naver-blog-profile');
 const SHOT_DIR = path.join(os.homedir(), 'naver-blog-data', 'shots');
-// 무작위 대기 상한: 재시도 10분을 더해도 창(am 07:30~09:30, pm 18:00~21:00) 안에 들어가게
-const MAX_WAIT_MIN: Record<NaverSlot, number> = { am: 105, pm: 165 };
+// 무작위 대기 상한: 재시도 10분을 더해도 창(am 07:30~09:30, noon 12:00~13:30, pm 18:00~21:00) 안에 들어가게
+const MAX_WAIT_MIN: Record<NaverSlot, number> = { am: 105, noon: 75, pm: 165 };
 const RETRY_DELAY_MS = Number(process.env.NAVER_RETRY_DELAY_MS ?? 10 * 60_000);
 
 const argv = process.argv.slice(2);
@@ -384,7 +384,7 @@ async function recoverPublishing(page: Page) {
 
 async function main() {
   const slot = (arg('slot') ?? '') as NaverSlot;
-  if (!['am', 'pm'].includes(slot) && !arg('id')) throw new Error('--slot=am|pm 또는 --id=N 필요');
+  if (!['am', 'noon', 'pm'].includes(slot) && !arg('id')) throw new Error('--slot=am|noon|pm 또는 --id=N 필요');
   const visibility = arg('visibility') ?? process.env.NAVER_VISIBILITY ?? 'private';
   const today = kstDate();
 

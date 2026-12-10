@@ -5,7 +5,8 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export type NaverSlot = 'am' | 'pm';
+// am 07:30~09:30, noon 12:00~13:30 (12/11 추가), pm 18:00~21:00
+export type NaverSlot = 'am' | 'noon' | 'pm';
 export type NaverStatus =
   | 'ready'
   | 'publishing'

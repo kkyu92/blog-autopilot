@@ -152,9 +152,19 @@ async function regenerate(rowId: number) {
 async function main() {
   const fromRow = arg('from-row');
   if (fromRow) return regenerate(Number(fromRow));
-  const count = Number(arg('count') ?? 2);
   const today = kstDate();
-  const slots: NaverSlot[] = (['am', 'pm'] as NaverSlot[]).slice(0, count);
+  // 하루 편수: NAVER_DAILY_COUNT(기본 2). 3이면 am·pm·noon.
+  // 단, 어제 원고 중 발행 못 한 것이 있으면 2편으로 줄인다 (문제 있는 날 늘리지 않기)
+  let count = Number(arg('count') ?? process.env.NAVER_DAILY_COUNT ?? 2);
+  if (count > 2 && !arg('count')) {
+    const y = new Date(new Date(`${today}T12:00:00+09:00`).getTime() - 86_400_000).toISOString().slice(0, 10);
+    const bad = openQueueDb().prepare(`SELECT COUNT(*) n FROM naver_queue WHERE run_date = ? AND status != 'published'`).get(y) as { n: number };
+    if (bad.n > 0) {
+      console.warn(`[naver-generate] 어제(${y}) 미발행 ${bad.n}건 → 오늘은 2편만`);
+      count = 2;
+    }
+  }
+  const slots: NaverSlot[] = (['am', 'pm', 'noon'] as NaverSlot[]).slice(0, count);
   const todo = slots.filter((s) => !rowForSlot(today, s));
   if (!todo.length) {
     console.log(`[naver-generate] ${today} 원고 이미 있음, 종료`);

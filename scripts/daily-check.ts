@@ -160,10 +160,10 @@ function createIssue(title: string, body: string): void {
   }
 }
 
-/** 네이버 블로그(launchd 로컬 발행) 점검: 어제 발행 2편, 오늘 03:30 원고 2편 */
+/** 네이버 블로그(launchd 로컬 발행) 점검: 어제 원고는 모두 발행됐는지(최소 2편), 오늘 03:30 원고 2편 이상 */
 export const NAVER_TARGET = 2;
 const NAVER_START = '2026-12-11'; // 자동 발행 첫날. 그 전 날짜는 점검하지 않는다
-export function naverStatus(today: string): { published: number; generated: number; problems: string[] } {
+export function naverStatus(today: string): { published: number; queued: number; generated: number; problems: string[] } {
   const dbPath = process.env.DATABASE_PATH ?? 'data/blog.db';
   const y = new Date(new Date(`${today}T12:00:00+09:00`).getTime() - 86_400_000).toISOString().slice(0, 10);
   const q = (sql: string) => {
@@ -174,11 +174,13 @@ export function naverStatus(today: string): { published: number; generated: numb
     }
   };
   const published = q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${y}' AND status='published'`);
+  // 하루 편수(2~3)는 로컬 .env 설정이라 여기선 어제 원고 수를 기준으로 본다
+  const queued = Math.max(NAVER_TARGET, q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${y}'`));
   const generated = q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${today}'`);
   const problems: string[] = [];
-  if (y >= NAVER_START && published < NAVER_TARGET) problems.push(`네이버 어제(${y}) 발행 ${published}/${NAVER_TARGET}`);
+  if (y >= NAVER_START && published < queued) problems.push(`네이버 어제(${y}) 발행 ${published}/${queued}`);
   if (today >= NAVER_START && generated < NAVER_TARGET) problems.push(`네이버 오늘 원고 ${generated}/${NAVER_TARGET} (03:30 생성)`);
-  return { published, generated, problems };
+  return { published, queued, generated, problems };
 }
 
 async function main(): Promise<void> {
@@ -274,7 +276,7 @@ async function main(): Promise<void> {
   }
 
   const naver = naverStatus(today);
-  lines.push(`- 네이버: 어제 발행 ${naver.published}/${NAVER_TARGET}, 오늘 원고 ${naver.generated}/${NAVER_TARGET}`);
+  lines.push(`- 네이버: 어제 발행 ${naver.published}/${naver.queued}, 오늘 원고 ${naver.generated}/${NAVER_TARGET}`);
   for (const pr of naver.problems) lines.push(`  - ⚠️ ${pr} (로그 ~/logs/naver-*.log)`);
 
   const body = lines.join('\n');
