@@ -98,3 +98,13 @@ export function checkDraft(d: NaverDraft): string[] {
   if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(text)) errs.push('이모지 사용');
   return errs;
 }
+
+// 표에 테두리 스타일이 없으면 스마트에디터가 border:none 으로 바꿔 선 없는 표가 된다 (12/10 실측).
+// 셀마다 인라인으로 선·머리칸 배경을 넣으면 그대로 유지된다. 색은 연두 카드와 맞춘다.
+const CELL = 'border:1px solid #c9d3c4;padding:8px';
+export function styleTables(html: string): string {
+  return html
+    .replace(/<table(\s[^>]*)?>/g, '<table style="border-collapse:collapse;border:1px solid #c9d3c4">')
+    .replace(/<th(\s[^>]*)?>/g, `<th style="${CELL};background:#f3f9ec">`)
+    .replace(/<td(\s[^>]*)?>/g, `<td style="${CELL}">`);
+}

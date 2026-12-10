@@ -11,7 +11,7 @@ import {
   expireStale, getRow, kstDate, rowForSlot, rowsInStatus, updateRow,
   type NaverQueueRow, type NaverSlot,
 } from './lib/queue';
-import { countTag, imageMarkers } from './lib/draft';
+import { countTag, imageMarkers, styleTables } from './lib/draft';
 
 const BLOG_ID = 'dizzzdevil';
 const PROFILE = path.join(os.homedir(), '.naver-blog-profile');
@@ -205,7 +205,7 @@ async function fillEditor(page: Page, f: Frame, row: NaverQueueRow) {
       await uploadImage(page, f, n, images[n - 1]);
       await caretToEnd(page, f);
     } else if (parts[k].trim()) {
-      await pasteHtml(page, parts[k]);
+      await pasteHtml(page, styleTables(parts[k]));
     }
   }
   await sleep(1500);
@@ -320,7 +320,11 @@ async function verify(ctx: BrowserContext, row: NaverQueueRow, logNo: string, vi
     const heads = await root.locator('.se-component.se-quotation.se-l-quotation_line').count();
     const tables = await root.locator('.se-component.se-table').count();
     const images = await root.locator('.se-component.se-image').count();
+    const noBorder = await root.locator('.se-component.se-table td').evaluateAll(
+      (tds) => tds.filter((td) => getComputedStyle(td).borderTopStyle === 'none').length,
+    );
     const errs: string[] = [];
+    if (noBorder) errs.push(`선 없는 표 칸 ${noBorder}개`);
     if (heads !== expectHeads) errs.push(`소제목 ${heads}/${expectHeads}`);
     if (tables !== expectTables) errs.push(`표 ${tables}/${expectTables}`);
     if (images < expectImages) errs.push(`이미지 ${images}/${expectImages}`);

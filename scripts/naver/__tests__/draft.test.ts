@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkDraft, imageMarkers, visibleText, type NaverDraft } from '../lib/draft';
+import { checkDraft, imageMarkers, styleTables, visibleText, type NaverDraft } from '../lib/draft';
 import { parseList } from '../lib/sources';
 
 const para = (t: string) => `<p><span style="font-size:16px">${t}</span></p>`;
@@ -72,5 +72,15 @@ describe('parseList', () => {
     expect(parseList(html)).toEqual([
       { newsId: '148977037', title: '연말정산 자료 일괄제공', date: '2026-12-02', dept: '국세청', url: 'https://www.korea.kr/news/policyNewsView.do?newsId=148977037' },
     ]);
+  });
+});
+
+describe('styleTables', () => {
+  it('표·머리칸·칸에 선과 배경을 인라인으로 넣는다', () => {
+    const out = styleTables('<table><tr><th>a</th></tr><tr><td class="x">b</td></tr></table><p>c</p>');
+    expect(out).toContain('<table style="border-collapse:collapse;border:1px solid #c9d3c4">');
+    expect(out).toContain('<th style="border:1px solid #c9d3c4;padding:8px;background:#f3f9ec">a</th>');
+    expect(out).toContain('<td style="border:1px solid #c9d3c4;padding:8px">b</td>');
+    expect(out).toContain('<p>c</p>');
   });
 });
