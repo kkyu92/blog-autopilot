@@ -16,6 +16,7 @@ describe('findUnfinishedPlaceholders', () => {
 
   it.each([
     ['약 ○○가구 규모(업계 추정)'],
+    ['분양가는 전용 84㎡ 기준 ○억원대 예상'],
     ['약 ◯◯만원 수준'],
     ['예상 분양가 X억대(시장 관측)'],
     ['전용 XX㎡ 기준'],
@@ -33,6 +34,7 @@ describe('findUnfinishedPlaceholders', () => {
     ['맹장 수술비 약 300만원(건강보험심사평가원 2024년 기준)'],
     ['공고문에서 확인이 필요합니다.'],
     ['XBOX 게임과 OOTD 코디'],
+    ['□ 세대원 전원 주택 소유 여부 □ 만성 피로 및 무기력'],
     ['정책 시행 예정일은 2027년 1월입니다(국토교통부 고시)'],
   ])('정상 문장 "%s" 는 통과', (text) => {
     expect(findUnfinishedPlaceholders(`<p>${text}</p>`)).toEqual([]);
