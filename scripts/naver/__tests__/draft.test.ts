@@ -1,24 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { checkDraft, headingFit, imageMarkers, normalizeSizes, styleTables, visibleText, type NaverDraft } from '../lib/draft';
+import { checkDraft, headingFit, readabilityIssues, imageMarkers, normalizeSizes, styleTables, visibleText, type NaverDraft } from '../lib/draft';
 import { parseList } from '../lib/sources';
 
 const para = (t: string) => `<p><span style="font-size:16px">${t}</span></p>`;
 const head = (t: string) => `<blockquote><p><span style="font-size:19px"><b>${t}</b></span></p></blockquote>`;
 const table = `<table><tr><th>항목</th><th>내용</th></tr><tr><td>대상</td><td>근로자</td></tr></table>`;
-const filler = '연말정산 자료는 회사가 1월 14일까지 근로자 명단을 등록하면 국세청이 한 번에 제공합니다. '.repeat(9);
+// 1문장 문단 9개 (긴 문단 검사 통과용)
+const filler = '연말정산 자료는 회사가 1월 14일까지 근로자 명단을 등록하면 국세청이 한 번에 제공합니다.';
+const fillerParas = Array(9).fill(0).map(() => `<p><span style="font-size:16px">${filler}</span></p>`).join('');
 
 function good(): NaverDraft {
   const body = [
     '<p>[[IMG:1]]</p>',
     para('연말정산 자료를 회사가 한 번에 받으려면 1월 14일까지 근로자 명단을 등록해야 합니다.'),
     `<blockquote><p>대상: 근로자</p><p>기한: 1월 14일</p><p>2026년 12월 기준, 출처: 국세청</p></blockquote>`,
-    head('누가 신청하나요?'), para(filler), table,
+    head('누가 신청하나요?'), fillerParas, table,
     '<p>[[IMG:2]]</p>',
-    head('언제까지 하나요?'), para(filler),
-    head('어떻게 신청하나요?'), para(filler), table,
+    head('언제까지 하나요?'), fillerParas,
+    head('어떻게 신청하나요?'), fillerParas, table,
     '<p>[[IMG:3]]</p>',
-    head('많이 하는 실수는 무엇인가요?'), para(filler),
-    head('자주 묻는 질문'), '<p><b>Q. 개인도 하나요?</b></p>', para('A. 회사가 신청합니다.'), para(filler),
+    head('많이 하는 실수는 무엇인가요?'), fillerParas,
+    head('자주 묻는 질문'), '<p><b>Q. 개인도 하나요?</b></p>', para('A. 회사가 신청합니다.'), fillerParas,
     '<p><a href="https://www.korea.kr/news/policyNewsView.do?newsId=1">정책브리핑 원문</a></p>',
   ].join('');
   return {
@@ -100,5 +102,18 @@ describe('normalizeSizes', () => {
     expect(out).toContain('<p><span style="font-size:15px">본문</span></p>');
     expect(out).toContain('<p><span style="font-size:13px;color:#777777">이 글은 정보 제공용입니다.</span></p>');
     expect(out).toContain('font-size:19px');
+  });
+});
+
+describe('readabilityIssues', () => {
+  it('긴 문단·긴 요약 줄·강조 과다·표를 옮긴 카드를 잡는다', () => {
+    const html = `<blockquote><p>대상: 만 13세~18세 청소년(선불·체크카드)</p><p>2026년 12월 기준, 출처: 국토교통부</p></blockquote>`
+      + `<p>${'가'.repeat(90)}</p>` + '<p><span style="background-color:#e3fdc8">a</span></p>'.repeat(8)
+      + '<table><tr><th>구분</th></tr><tr><td>정률형 20%</td></tr></table>';
+    const errs = readabilityIssues(html, [{ kind: 'points', lines: ['정률형 20%'] }]);
+    expect(errs.join('\n')).toMatch(/긴 문단 1개/);
+    expect(errs.join('\n')).toMatch(/요약 상자 줄이 김 1개/);
+    expect(errs.join('\n')).toMatch(/강조 8곳/);
+    expect(errs.join('\n')).toMatch(/카드 항목이 표 내용과 같음/);
   });
 });

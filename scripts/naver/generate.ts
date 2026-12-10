@@ -1,5 +1,6 @@
 // 네이버 블로그 원고 생성: 정책브리핑 소재 선정 → 작성 → 결정론 검사 + 검수 → 카드 렌더링 → naver_queue (am/pm).
 // 실행: launchd com.user.naver-generate (03:30 KST). 수동: pnpm tsx scripts/naver/generate.ts [--count=2] [--dry-run]
+// 같은 소재로 다시 쓰기: --from-row=N [--title-suffix=' (시험)'] → run_date '{오늘}-regen' 으로 저장(자동 발행 대상 아님)
 // 설계: docs/designs/naver-blog-automation.md
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { buildCurrentDateHeader } from '../../src/lib/current-date';
 import { collectCandidates, fetchArticle, type SourceArticle, type SourceCandidate } from './lib/sources';
 import { checkDraft, type NaverDraft } from './lib/draft';
 import { renderCards, pruneOldImages } from './lib/cards';
-import { insertRow, kstDate, openQueueDb, recentKeywords, rowForSlot, type NaverSlot } from './lib/queue';
+import { getRow, insertRow, kstDate, openQueueDb, recentKeywords, rowForSlot, type NaverSlot } from './lib/queue';
 import { alert } from './lib/alert';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -119,7 +120,37 @@ async function produce(src: SourceArticle, pick: Pick): Promise<{ draft: NaverDr
   return null;
 }
 
+/** 기존 큐 기록과 같은 소재·키워드·카테고리로 원고를 새로 쓴다 (규칙 바꾼 뒤 시험용) */
+async function regenerate(rowId: number) {
+  const row = getRow(rowId);
+  if (!row?.source_url) throw new Error(`큐 #${rowId} 없음 또는 출처 없음`);
+  const today = kstDate();
+  const cand: SourceCandidate = { newsId: row.source_id ?? '', title: '', date: null, dept: null, url: row.source_url };
+  const src = await fetchArticle(cand);
+  const pick: Pick = { newsId: cand.newsId, category: row.category as Pick['category'], keyword: row.keyword, angle: '독자가 바로 행동할 수 있게' };
+  console.log(`[naver-generate] 다시 쓰기 #${rowId} "${src.title}" (${pick.keyword})`);
+  const out = await produce(src, pick);
+  if (!out) throw new Error('검수 통과 실패');
+  const images = await renderCards(out.draft.cards, `${today}-regen-${rowId}`);
+  const id = insertRow({
+    keyword: out.draft.keyword || pick.keyword,
+    category: pick.category,
+    title: out.draft.title + (arg('title-suffix') ?? ''),
+    content_html: out.draft.content_html,
+    tags: JSON.stringify(out.draft.tags.slice(0, 10)),
+    images: JSON.stringify(images),
+    source_id: src.newsId,
+    source_url: src.url,
+    scheduled_slot: row.scheduled_slot,
+    run_date: `${today}-regen`,
+    quality_score: out.score,
+  });
+  console.log(`[naver-generate] queue #${id} "${out.draft.title}" score=${out.score}`);
+}
+
 async function main() {
+  const fromRow = arg('from-row');
+  if (fromRow) return regenerate(Number(fromRow));
   const count = Number(arg('count') ?? 2);
   const today = kstDate();
   const slots: NaverSlot[] = (['am', 'pm'] as NaverSlot[]).slice(0, count);

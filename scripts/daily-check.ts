@@ -160,6 +160,27 @@ function createIssue(title: string, body: string): void {
   }
 }
 
+/** 네이버 블로그(launchd 로컬 발행) 점검: 어제 발행 2편, 오늘 03:30 원고 2편 */
+export const NAVER_TARGET = 2;
+const NAVER_START = '2026-12-11'; // 자동 발행 첫날. 그 전 날짜는 점검하지 않는다
+export function naverStatus(today: string): { published: number; generated: number; problems: string[] } {
+  const dbPath = process.env.DATABASE_PATH ?? 'data/blog.db';
+  const y = new Date(new Date(`${today}T12:00:00+09:00`).getTime() - 86_400_000).toISOString().slice(0, 10);
+  const q = (sql: string) => {
+    try {
+      return parseInt(execSync(`sqlite3 "${dbPath}" "${sql}"`, { encoding: 'utf8' }).trim() || '0', 10);
+    } catch {
+      return -1; // 테이블 없음 등
+    }
+  };
+  const published = q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${y}' AND status='published'`);
+  const generated = q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${today}'`);
+  const problems: string[] = [];
+  if (y >= NAVER_START && published < NAVER_TARGET) problems.push(`네이버 어제(${y}) 발행 ${published}/${NAVER_TARGET}`);
+  if (today >= NAVER_START && generated < NAVER_TARGET) problems.push(`네이버 오늘 원고 ${generated}/${NAVER_TARGET} (03:30 생성)`);
+  return { published, generated, problems };
+}
+
 async function main(): Promise<void> {
   const today = todayKstDate();
   console.log(`[daily-check] start ${today} KST`);
@@ -252,10 +273,14 @@ async function main(): Promise<void> {
     }
   }
 
+  const naver = naverStatus(today);
+  lines.push(`- 네이버: 어제 발행 ${naver.published}/${NAVER_TARGET}, 오늘 원고 ${naver.generated}/${NAVER_TARGET}`);
+  for (const pr of naver.problems) lines.push(`  - ⚠️ ${pr} (로그 ~/logs/naver-*.log)`);
+
   const body = lines.join('\n');
   console.log('\n' + body);
 
-  if (finalTotal < TARGET_TOTAL || rcSources.length > 0) {
+  if (finalTotal < TARGET_TOTAL || rcSources.length > 0 || naver.problems.length > 0) {
     createIssue(`[daily-check] ${today}: ${finalTotal}/${TARGET_TOTAL}`, body);
   } else {
     console.log(`[daily-check] all good — no issue created`);

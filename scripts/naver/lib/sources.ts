@@ -72,5 +72,7 @@ export async function fetchArticle(c: SourceCandidate): Promise<SourceArticle> {
   el?.querySelectorAll('figure, .figure_txt, .img_caption, script, style').forEach((n) => n.remove());
   const body = (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
   if (body.length < 300) throw new Error(`본문이 너무 짧음 (${body.length}자): ${c.url}`);
-  return { ...c, body: body.slice(0, 6000) };
+  // 목록 없이 주소만으로 부를 때(다시 쓰기) 제목은 페이지에서 읽는다
+  const title = c.title || d.querySelector('meta[property="og:title"]')?.getAttribute('content') || d.title || '';
+  return { ...c, title, body: body.slice(0, 6000) };
 }

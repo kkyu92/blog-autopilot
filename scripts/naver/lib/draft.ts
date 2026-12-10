@@ -74,6 +74,7 @@ export function checkDraft(d: NaverDraft): string[] {
 
   const markers = imageMarkers(html);
   const cards = Array.isArray(d.cards) ? d.cards : [];
+  errs.push(...readabilityIssues(html, cards));
   if (cards.length < 3 || cards.length > 5) errs.push(`카드 ${cards.length}장 (기준 3~5장)`);
   const expected = cards.map((_, i) => i + 1).join(',');
   if (markers.join(',') !== expected) errs.push(`이미지 표식 [${markers.join(',')}] 이 카드 순서 [${expected}] 와 다름`);
@@ -151,4 +152,36 @@ export function normalizeSizes(html: string): string {
   return html
     .replace(/font-size:\s*16px/g, 'font-size:15px')
     .replace(/<p>(<span style=")font-size:15px(">(?:(?!<\/p>).)*(?:정보 제공용|출처:)(?:(?!<\/p>).)*<\/span><\/p>)/g, '<p>$1font-size:13px;color:#777777$2');
+}
+
+// ── 읽기 편의 검사 (12/10 개선 1~5) ─────────────────────────────
+const PARA_MAX = 80; // 프롬프트는 60자, 검사는 여유를 둔다
+const SUMMARY_LINE_MAX = 24; // 요약 상자(가운데 정렬) 한 줄
+const HIGHLIGHT_MAX = 7; // 섹션당 1곳 + 여유
+export function readabilityIssues(html: string, cards: { kind?: string; lines?: string[] }[]): string[] {
+  const errs: string[] = [];
+  // 본문 문단: blockquote·table·목록 밖의 <p>
+  const outside = html
+    .replace(/<blockquote[\s\S]*?<\/blockquote>/g, '')
+    .replace(/<table[\s\S]*?<\/table>/g, '')
+    .replace(/<(ul|ol)[\s\S]*?<\/\1>/g, '');
+  const longParas = [...outside.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)]
+    .map((m) => visibleText(m[1]).trim())
+    .filter((t) => t.length > PARA_MAX && !/^A\./.test(t) && !/정보 제공용/.test(t));
+  if (longParas.length) errs.push(`긴 문단 ${longParas.length}개 (${PARA_MAX}자 초과, 1문장 60자 이내로 나눌 것): "${longParas[0].slice(0, 30)}…"`);
+  // 요약 상자 줄 길이
+  const summary = html.match(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/)?.[1] ?? '';
+  const longLines = [...summary.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)]
+    .map((m) => visibleText(m[1]).trim())
+    .filter((t) => t.length > SUMMARY_LINE_MAX && !/출처/.test(t));
+  if (longLines.length) errs.push(`요약 상자 줄이 김 ${longLines.length}개 (${SUMMARY_LINE_MAX}자 초과): "${longLines[0]}"`);
+  // 강조 개수
+  const hl = (html.match(/background-color\s*:/g) ?? []).length + (html.match(/color\s*:\s*#13568f/gi) ?? []).length;
+  if (hl > HIGHLIGHT_MAX) errs.push(`강조 ${hl}곳 (섹션당 1곳, ${HIGHLIGHT_MAX}곳 이하)`);
+  // 카드 항목이 표 칸을 그대로 옮겼는지
+  const norm = (t: string) => t.replace(/[\s,·.]/g, '');
+  const cells = new Set([...html.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((m) => norm(visibleText(m[1]))).filter((t) => t.length >= 4));
+  const dup = cards.flatMap((c) => (c.kind === 'points' ? c.lines ?? [] : [])).filter((l) => cells.has(norm(l)));
+  if (dup.length) errs.push(`카드 항목이 표 내용과 같음 ${dup.length}개 ("${dup[0]}") → 체크리스트·결론·비교로 바꿀 것`);
+  return errs;
 }
