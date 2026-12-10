@@ -125,7 +125,8 @@ async function regenerate(rowId: number) {
   const row = getRow(rowId);
   if (!row?.source_url) throw new Error(`큐 #${rowId} 없음 또는 출처 없음`);
   const today = kstDate();
-  const cand: SourceCandidate = { newsId: row.source_id ?? '', title: '', date: null, dept: null, url: row.source_url };
+  // 기사 날짜를 비워 두면 검수가 '기준 연·월'을 근거 없는 숫자로 감점한다 → 원래 원고를 만든 날로 채움
+  const cand: SourceCandidate = { newsId: row.source_id ?? '', title: '', date: String(row.created_at ?? today).slice(0, 10), dept: null, url: row.source_url };
   const src = await fetchArticle(cand);
   const pick: Pick = { newsId: cand.newsId, category: row.category as Pick['category'], keyword: row.keyword, angle: '독자가 바로 행동할 수 있게' };
   console.log(`[naver-generate] 다시 쓰기 #${rowId} "${src.title}" (${pick.keyword})`);
