@@ -188,6 +188,58 @@ describe('callClaude', () => {
     vi.useRealTimers();
   });
 
+  it('#461: stderr API 장애 (529 overloaded) → 30s 백오프 후 재시도 성공', async () => {
+    vi.useFakeTimers();
+    const { spawn } = await import('node:child_process');
+    const { callClaude } = await import('../llm');
+    let callIdx = 0;
+    (spawn as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      callIdx++;
+      const fail = callIdx === 1;
+      return {
+        stdout: { on: (e: string, cb: (data: Buffer) => void) => { if (e === 'data' && !fail) cb(Buffer.from('recovered')); } },
+        stderr: { on: (e: string, cb: (data: Buffer) => void) => { if (e === 'data' && fail) cb(Buffer.from('API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}')); } },
+        on: (e: string, cb: (code: number) => void) => { if (e === 'close') cb(fail ? 1 : 0); },
+      };
+    });
+    const p = callClaude({ systemPrompt: 'sys', userMessage: 'hi' });
+    await vi.advanceTimersByTimeAsync(30_500);
+    expect(await p).toBe('recovered');
+    expect(callIdx).toBe(2);
+    vi.useRealTimers();
+  });
+
+  it('#461: stdout API 장애 지속 → 백오프 3회 소진 후 [claude_api_outage] 태그 throw', async () => {
+    vi.useFakeTimers();
+    const { spawn } = await import('node:child_process');
+    const { callClaude } = await import('../llm');
+    let callIdx = 0;
+    (spawn as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      callIdx++;
+      return {
+        stdout: { on: (e: string, cb: (data: Buffer) => void) => { if (e === 'data') cb(Buffer.from('API Error: 500 Internal server error')); } },
+        stderr: { on: (e: string, cb: (data: Buffer) => void) => { if (e === 'data') cb(Buffer.from('x')); } },
+        on: (e: string, cb: (code: number) => void) => { if (e === 'close') cb(1); },
+      };
+    });
+    const p = callClaude({ systemPrompt: 'sys', userMessage: 'hi' });
+    const assertion = expect(p).rejects.toThrow('[claude_api_outage]');
+    await vi.advanceTimersByTimeAsync(30_000 + 60_000 + 120_000 + 1_000);
+    await assertion;
+    expect(callIdx).toBe(4);
+    vi.useRealTimers();
+  });
+
+  it('#461: API_OUTAGE_PATTERN — 장애만 매칭, 일반 오류 비매칭', async () => {
+    const { API_OUTAGE_PATTERN } = await import('../llm');
+    for (const m of ['API Error: 529 overloaded', 'overloaded_error', 'API Error: 503', 'rate_limit_error', 'Internal server error', 'API Error: 429 Too Many Requests']) {
+      expect(API_OUTAGE_PATTERN.test(m)).toBe(true);
+    }
+    for (const m of ['real error', 'bad error', 'API Error: 401 authentication_error', 'invalid model']) {
+      expect(API_OUTAGE_PATTERN.test(m)).toBe(false);
+    }
+  });
+
   it('5/23 박제: exit 1 + non-empty stderr → 즉시 throw (retry 없음)', async () => {
     const { spawn } = await import('node:child_process');
     const { callClaude } = await import('../llm');

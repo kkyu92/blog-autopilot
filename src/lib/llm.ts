@@ -42,6 +42,12 @@ const SPAWN_TRANSIENT_PATTERN = /\b(ENOENT|EFAULT|EIO|EAGAIN|EBADF|EMFILE|ENFILE
 // 5/23 박제: exit 1 + empty stderr = Sonnet 한도 / 일시 CLI 결함 패턴 (project_sonnet_limit_5_15.md).
 // 5/23 cron 14/15 마지막 슬롯 1건 fail (AS 매입임대) RC. 60s sleep 후 1회 retry.
 const EXIT1_EMPTY_RETRY_DELAY_MS = 60_000;
+// #461: Claude API 장애 (overloaded 529 / 5xx / 429 rate limit) 감지 시 지수 백오프 재시도.
+// CLI 는 API 오류를 stdout 또는 stderr 로 출력하므로 양쪽 모두 검사. 4xx 인증/요청 오류는 영구 실패라 제외.
+// 총 대기 30s+60s+120s = 3.5분 — DEFAULT_TIMEOUT_MS (15분) 대비 작아 슬롯 cascade 위험 낮음.
+export const API_OUTAGE_PATTERN = /overloaded|API Error:?\s*(?:5\d\d|429)\b|\b(?:529|503|502|500)\b[^\n]*(?:error|unavailable)|rate[_ ]?limit|internal server error|service unavailable|bad gateway/i;
+export const API_OUTAGE_BACKOFF_MS = [30_000, 60_000, 120_000];
+export const API_OUTAGE_TAG = '[claude_api_outage]';
 // F1'-a: instrumentation. callClaude 누적 호출 카운트 + 시각 추적.
 let _claudeCallCount = 0;
 let _claudeFirstCallAt: number | null = null;
@@ -247,8 +253,24 @@ export async function callClaude(opts: CallClaudeOptions): Promise<string> {
       const opusOpts = { ...attemptOpts, model: 'opus' as const };
       ({ stdout, stderr, code, signal } = await spawnClaudeWithRetry(opusOpts));
     }
+    // #461: API 장애 응답 → 지수 백오프 재시도. 신호 종료는 제외 (timeout kill 등).
+    for (
+      let i = 0;
+      typeof code === 'number' && code !== 0 && i < API_OUTAGE_BACKOFF_MS.length &&
+      API_OUTAGE_PATTERN.test(`${stderr}\n${stdout}`);
+      i++
+    ) {
+      const delay = API_OUTAGE_BACKOFF_MS[i];
+      console.warn(
+        `[llm] ${API_OUTAGE_TAG} exit ${code} (backoff ${i + 1}/${API_OUTAGE_BACKOFF_MS.length}, ${delay / 1000}s): ${`${stderr} ${stdout}`.trim().slice(0, 200)}`,
+      );
+      await new Promise((r) => setTimeout(r, delay));
+      ({ stdout, stderr, code, signal } = await spawnClaudeWithRetry(attemptOpts));
+    }
     if (code !== 0) {
-      throw new Error(`claude CLI exit ${code ?? `signal ${signal}`}: ${stderr}`);
+      const detail = stderr.trim() || stdout.slice(0, 500);
+      const outage = API_OUTAGE_PATTERN.test(`${stderr}\n${stdout}`) ? `${API_OUTAGE_TAG} ` : '';
+      throw new Error(`${outage}claude CLI exit ${code ?? `signal ${signal}`}: ${detail}`);
     }
     if (!opts.expectJson) {
       return stdout;
