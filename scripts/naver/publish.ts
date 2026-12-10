@@ -11,7 +11,7 @@ import {
   expireStale, getRow, kstDate, rowForSlot, rowsInStatus, updateRow,
   type NaverQueueRow, type NaverSlot,
 } from './lib/queue';
-import { countTag, imageMarkers, styleTables } from './lib/draft';
+import { countTag, imageMarkers, normalizeSizes, styleTables } from './lib/draft';
 
 const BLOG_ID = 'dizzzdevil';
 const PROFILE = path.join(os.homedir(), '.naver-blog-profile');
@@ -205,7 +205,7 @@ async function fillEditor(page: Page, f: Frame, row: NaverQueueRow) {
       await uploadImage(page, f, n, images[n - 1]);
       await caretToEnd(page, f);
     } else if (parts[k].trim()) {
-      await pasteHtml(page, styleTables(parts[k]));
+      await pasteHtml(page, styleTables(normalizeSizes(parts[k])));
     }
   }
   await sleep(1500);

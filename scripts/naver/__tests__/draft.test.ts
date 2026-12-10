@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkDraft, imageMarkers, styleTables, visibleText, type NaverDraft } from '../lib/draft';
+import { checkDraft, headingFit, imageMarkers, normalizeSizes, styleTables, visibleText, type NaverDraft } from '../lib/draft';
 import { parseList } from '../lib/sources';
 
 const para = (t: string) => `<p><span style="font-size:16px">${t}</span></p>`;
@@ -79,8 +79,26 @@ describe('styleTables', () => {
   it('표·머리칸·칸에 선과 배경을 인라인으로 넣는다', () => {
     const out = styleTables('<table><tr><th>a</th></tr><tr><td class="x">b</td></tr></table><p>c</p>');
     expect(out).toContain('<table style="border-collapse:collapse;border:1px solid #c9d3c4">');
-    expect(out).toContain('<th style="border:1px solid #c9d3c4;padding:8px;background:#f3f9ec">a</th>');
+    expect(out).toContain('<th style="border:1px solid #c9d3c4;padding:8px;background:#f3f9ec;font-weight:bold">a</th>');
     expect(out).toContain('<td style="border:1px solid #c9d3c4;padding:8px">b</td>');
     expect(out).toContain('<p>c</p>');
+  });
+});
+
+describe('headingFit (모바일 소제목 줄 수)', () => {
+  it('짧으면 한 줄, 두 줄째가 짧으면 ambiguous, 두 줄을 채우면 two', () => {
+    expect(headingFit('환급은 얼마나 받나요?')).toBe('one');
+    expect(headingFit('우리 아이도 모두의카드를 쓸 수 있나요?')).toBe('ambiguous');
+    expect(headingFit('만 13세부터 18세까지 청소년 자녀도 모두의카드 환급을 받을 수 있나요?')).toBe('too-long');
+    expect(headingFit('만 13세 청소년 자녀도 모두의카드로 교통비를 돌려받나요?')).toBe('two');
+  });
+});
+
+describe('normalizeSizes', () => {
+  it('본문 16px 은 15px 로, 출처·안내문은 13px 회색으로', () => {
+    const out = normalizeSizes('<p><span style="font-size:16px">본문</span></p><p><span style="font-size:16px">이 글은 정보 제공용입니다.</span></p><blockquote><p><span style="font-size:19px"><b>소제목</b></span></p></blockquote>');
+    expect(out).toContain('<p><span style="font-size:15px">본문</span></p>');
+    expect(out).toContain('<p><span style="font-size:13px;color:#777777">이 글은 정보 제공용입니다.</span></p>');
+    expect(out).toContain('font-size:19px');
   });
 });

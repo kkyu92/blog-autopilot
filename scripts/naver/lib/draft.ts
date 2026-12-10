@@ -63,6 +63,12 @@ export function checkDraft(d: NaverDraft): string[] {
   // 요약 상자 1 + 소제목 5~6
   if (quotes < 6 || quotes > 7) errs.push(`blockquote ${quotes}개 (요약 1 + 소제목 5~6 = 6~7개여야 함)`);
 
+  for (const h of headingTexts(html)) {
+    const fit = headingFit(h);
+    if (fit === 'ambiguous') errs.push(`소제목 "${h}" 이 모바일에서 두 줄째가 짧게 남음 (공백 포함 16자 이하로 줄이거나 27~32자로 늘릴 것)`);
+    if (fit === 'too-long') errs.push(`소제목 "${h}" 이 모바일에서 세 줄이 됨 (32자 이하)`);
+  }
+
   const tables = countTag(html, 'table');
   if (tables < 2 || tables > 3) errs.push(`표 ${tables}개 (기준 2~3개)`);
 
@@ -105,6 +111,44 @@ const CELL = 'border:1px solid #c9d3c4;padding:8px';
 export function styleTables(html: string): string {
   return html
     .replace(/<table(\s[^>]*)?>/g, '<table style="border-collapse:collapse;border:1px solid #c9d3c4">')
-    .replace(/<th(\s[^>]*)?>/g, `<th style="${CELL};background:#f3f9ec">`)
+    .replace(/<th(\s[^>]*)?>/g, `<th style="${CELL};background:#f3f9ec;font-weight:bold">`)
     .replace(/<td(\s[^>]*)?>/g, `<td style="${CELL}">`);
+}
+
+// ── 소제목 줄 수 ─────────────────────────────────────────────
+// 모바일(폭 390) 세로줄 인용구 소제목: 20px 굵게(나눔고딕), 글 폭 310px (12/10 실측).
+// 글자별 대략 폭(px)으로 줄 수를 추정한다. 실제 줄바꿈은 단어 단위라 여유를 둔다.
+const LINE_PX = 310;
+function charPx(ch: string): number {
+  if (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(ch)) return 19;
+  if (ch === ' ') return 5.5;
+  if (/[0-9]/.test(ch)) return 12.5;
+  if (/[A-Za-z]/.test(ch)) return 11.5;
+  if (/[%~]/.test(ch)) return 16;
+  if (/[,.?!·:;'"()\[\]\-]/.test(ch)) return 6.5;
+  return 19;
+}
+export function headingPx(text: string): number {
+  return [...text].reduce((w, ch) => w + charPx(ch), 0);
+}
+/** one: 한 줄 / two: 두 줄이 60% 이상 참 / ambiguous: 두 줄째가 짧음 / too-long: 세 줄 */
+export function headingFit(text: string): 'one' | 'two' | 'ambiguous' | 'too-long' {
+  const w = headingPx(text);
+  if (w <= LINE_PX - 15) return 'one';
+  if (w > LINE_PX * 2 - 25) return 'too-long';
+  if (w >= LINE_PX * 1.6) return 'two';
+  return 'ambiguous';
+}
+/** 두 번째부터의 blockquote(소제목) 글자 */
+export function headingTexts(html: string): string[] {
+  return [...html.matchAll(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/g)].slice(1).map((m) => visibleText(m[1]).trim());
+}
+
+// ── 글자 크기 단계 (참고 블로그 실측, 12/10) ─────────────────────
+// 모바일 화면 기준: 소제목 20px 굵게 / 본문·요약·표 16px / 출처·안내문 14px.
+// 에디터 값으로는 소제목 19, 본문 15(기본), 안내문 13. 원고가 16px 로 와도 발행 때 맞춘다.
+export function normalizeSizes(html: string): string {
+  return html
+    .replace(/font-size:\s*16px/g, 'font-size:15px')
+    .replace(/<p>(<span style=")font-size:15px(">(?:(?!<\/p>).)*(?:정보 제공용|출처:)(?:(?!<\/p>).)*<\/span><\/p>)/g, '<p>$1font-size:13px;color:#777777$2');
 }
