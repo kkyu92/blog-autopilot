@@ -30,7 +30,7 @@ export function cardHtml(card: Card, paletteIdx: number): string {
   const p = PALETTES[paletteIdx % PALETTES.length];
   const font = `'Apple SD Gothic Neo','Noto Sans KR',sans-serif`;
   const wrap = `width:800px;background:${p.bg};font-family:${font};box-sizing:border-box;padding:64px;`;
-  const footer = `<div style="margin-top:48px;display:flex;justify-content:space-between;font-size:22px;color:#7a8794"><span>출처: ${esc(card.source)}</span><span>식이</span></div>`;
+  const footer = `<div style="margin-top:48px;display:flex;justify-content:space-between;font-size:22px;color:#7a8794"><span>출처: ${esc(card.source)}</span><span>sik2eee</span></div>`;
   let inner: string;
   if (card.kind === 'cover') {
     inner = `<div style="width:72px;height:8px;background:${p.accent};border-radius:4px"></div>

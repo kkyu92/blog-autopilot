@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium, devices } from 'playwright-core';
 
-const BLOG_ID = process.env.NAVER_BLOG_ID ?? 'dizzzdevilsik2eee';
+const BLOG_ID = process.env.NAVER_BLOG_ID ?? 'apt_signal';
 
 (async () => {
   const logNo = process.argv[2];
