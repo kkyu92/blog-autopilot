@@ -48,6 +48,17 @@ describe('checkDraft', () => {
     expect(errs).toMatch(/자리표시/);
   });
 
+  it('소제목이 많거나 분량이 모자라면 고칠 양을 알려 준다 (#464)', () => {
+    const d = good();
+    d.content_html += head('추가 소제목 하나') + head('추가 소제목 둘');
+    expect(checkDraft(d).join(' ')).toMatch(/소제목 7개.*1개를 다른 소제목과 합치거나 뺄 것/);
+    const s = good();
+    s.content_html = s.content_html.replace(fillerParas, '');
+    const len = visibleText(s.content_html).length;
+    expect(len).toBeLessThan(2500);
+    expect(checkDraft(s).join(' ')).toContain(`분량 ${len}자 (기준 2,500~4,500자): ${2800 - len}자 이상 늘려`);
+  });
+
   it('이미지 표식 순서와 카드 수가 다르면 실패', () => {
     const d = good();
     d.cards = d.cards.slice(0, 2).concat(d.cards[0], d.cards[0]);

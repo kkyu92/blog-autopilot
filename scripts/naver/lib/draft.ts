@@ -54,14 +54,21 @@ export function checkDraft(d: NaverDraft): string[] {
 
   const html = d.content_html;
   const len = visibleText(html).length;
-  if (len < 2500 || len > 4500) errs.push(`분량 ${len}자 (기준 2,500~4,500자)`);
+  // 고쳐 쓸 때 분량이 2,4xx자로 줄어 탈락하는 일이 잦다 (12/12 #464) → 모자란 글자 수와 목표를 함께 알려 준다
+  if (len < 2500) errs.push(`분량 ${len}자 (기준 2,500~4,500자): ${2800 - len}자 이상 늘려 2,800자 이상으로 쓸 것 (다른 지적을 고치면서 문단을 지우지 말 것)`);
+  else if (len > 4500) errs.push(`분량 ${len}자 (기준 2,500~4,500자): ${len - 4000}자 이상 줄일 것`);
 
   const tl = d.title.length;
   if (tl < 20 || tl > 45) errs.push(`제목 ${tl}자 (기준 28~40자)`);
 
   const quotes = countTag(html, 'blockquote');
   // 요약 상자 1 + 소제목 5~6
-  if (quotes < 6 || quotes > 7) errs.push(`blockquote ${quotes}개 (요약 1 + 소제목 5~6 = 6~7개여야 함)`);
+  // '자주 묻는 질문'도 소제목 하나로 센다. 주제 6개 + FAQ 로 7개를 쓰는 일이 잦다 (12/12 #464)
+  if (quotes < 6 || quotes > 7) {
+    const heads = Math.max(quotes - 1, 0);
+    const fix = heads > 6 ? `소제목 ${heads - 6}개를 다른 소제목과 합치거나 뺄 것` : `소제목을 ${5 - heads}개 이상 더 쓸 것`;
+    errs.push(`blockquote ${quotes}개 = 요약 1 + 소제목 ${heads}개 ('자주 묻는 질문' 포함 소제목 5~6개여야 함): ${fix}`);
+  }
 
   for (const h of headingTexts(html)) {
     const fit = headingFit(h);
