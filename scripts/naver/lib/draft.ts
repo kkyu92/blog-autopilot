@@ -198,5 +198,8 @@ export function spaceParagraphs(html: string): string {
       if (/^<(blockquote|table|ul|ol)/.test(t)) return t;
       return t.replace(/(<p[^>]*>[\s\S]*?<\/p>)(?=\s*<p)/g, (m) => (/<b>\s*Q\./.test(m) ? m : m + EMPTY));
     })
-    .join('');
+    .join('')
+    // 목록 앞뒤 문단도 빈 줄로 띄운다 (목록과 문단이 붙어 보이는 문제, 12/11)
+    .replace(/(<\/(?:ul|ol)>)(\s*<p)/g, `$1${EMPTY}$2`)
+    .replace(/(<\/p>)(\s*<(?:ul|ol)[\s>])/g, `$1${EMPTY}$2`);
 }

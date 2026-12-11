@@ -17,8 +17,8 @@ import { countTag, imageMarkers, normalizeSizes, spaceParagraphs, styleTables } 
 const BLOG_ID = process.env.NAVER_BLOG_ID ?? 'apt_signal';
 const PROFILE = path.join(os.homedir(), '.naver-blog-profile');
 const SHOT_DIR = path.join(os.homedir(), 'naver-blog-data', 'shots');
-// 무작위 대기 상한: 재시도 10분을 더해도 창(am 07:30~09:30, noon 12:00~13:30, pm 18:00~21:00) 안에 들어가게
-const MAX_WAIT_MIN: Record<NaverSlot, number> = { am: 105, noon: 75, pm: 165 };
+// 무작위 대기 상한: 재시도 10분을 더해도 창(am 07:30~09:30, noon 12:00~13:30, pm 18:00~20:00, night 21:00~22:40) 안에 들어가게
+const MAX_WAIT_MIN: Record<NaverSlot, number> = { am: 105, noon: 75, pm: 105, night: 80 };
 const RETRY_DELAY_MS = Number(process.env.NAVER_RETRY_DELAY_MS ?? 10 * 60_000);
 
 const argv = process.argv.slice(2);
@@ -384,7 +384,7 @@ async function recoverPublishing(page: Page) {
 
 async function main() {
   const slot = (arg('slot') ?? '') as NaverSlot;
-  if (!['am', 'noon', 'pm'].includes(slot) && !arg('id')) throw new Error('--slot=am|noon|pm 또는 --id=N 필요');
+  if (!['am', 'noon', 'pm', 'night'].includes(slot) && !arg('id')) throw new Error('--slot=am|noon|pm|night 또는 --id=N 필요');
   const visibility = arg('visibility') ?? process.env.NAVER_VISIBILITY ?? 'private';
   const today = kstDate();
 
@@ -393,6 +393,12 @@ async function main() {
 
   const row = arg('id') ? getRow(Number(arg('id'))) : rowForSlot(today, slot);
   if (!row) {
+    // 설정된 슬롯(NAVER_SLOTS)이 아니면 원고가 없는 게 정상 → 알림 없이 종료
+    const active = (process.env.NAVER_SLOTS ?? 'am,pm').split(',').map((x) => x.trim());
+    if (!active.includes(slot)) {
+      log(`${slot} 슬롯은 NAVER_SLOTS(${active.join(',')})에 없음 → 건너뜀`);
+      return;
+    }
     await alert(`${slot} 슬롯 원고 없음`, `${today} ${slot} 슬롯에 ready 원고가 없습니다. naver-generate 로그(~/logs/naver-generate.log)를 확인하세요.`);
     log('원고 없음 → 건너뜀');
     return;

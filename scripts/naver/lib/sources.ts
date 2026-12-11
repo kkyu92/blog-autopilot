@@ -1,6 +1,10 @@
 // 정책브리핑(korea.kr) 정책뉴스에서 생활 경제 소재를 모은다.
 // 목록은 검색어 POST 로 받고(페이지 넘김은 GET 파라미터를 무시함), 본문은 .article_body 에서 뽑는다.
 // 보도자료(pressReleaseView)는 본문이 첨부파일에만 있어 쓰지 않는다.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { JSDOM } from 'jsdom';
 
 const LIST_URL = 'https://www.korea.kr/news/policyNewsList.do';
@@ -46,9 +50,9 @@ export function parseList(html: string): SourceCandidate[] {
 }
 
 /** 검색어별 1페이지씩 모아 최근 maxAgeDays 이내만 반환 (날짜 없는 항목은 제외) */
-export async function collectCandidates(maxAgeDays = 21, now = new Date()): Promise<SourceCandidate[]> {
+export async function collectCandidates(maxAgeDays = 21, now = new Date(), words: string[] = SEARCH_WORDS): Promise<SourceCandidate[]> {
   const all = new Map<string, SourceCandidate>();
-  for (const w of SEARCH_WORDS) {
+  for (const w of words) {
     try {
       const html = await fetchText(LIST_URL, {
         method: 'POST',
@@ -65,6 +69,7 @@ export async function collectCandidates(maxAgeDays = 21, now = new Date()): Prom
 }
 
 export async function fetchArticle(c: SourceCandidate): Promise<SourceArticle> {
+  if (c.url.includes('molit.go.kr')) return fetchMolit(c);
   const html = await fetchText(c.url);
   const d = new JSDOM(html).window.document;
   const el = d.querySelector('.article_body') ?? d.querySelector('.view_cont');
@@ -75,4 +80,65 @@ export async function fetchArticle(c: SourceCandidate): Promise<SourceArticle> {
   // 목록 없이 주소만으로 부를 때(다시 쓰기) 제목은 페이지에서 읽는다
   const title = c.title || d.querySelector('meta[property="og:title"]')?.getAttribute('content') || d.title || '';
   return { ...c, title, body: body.slice(0, 6000) };
+}
+
+// ── 부동산: 국토교통부 보도자료 + 정책브리핑 부동산 검색어 (12/11) ─────────────
+export const RE_SEARCH_WORDS = ['분양', '청약', '재건축', '재개발', '주택', '전세', '임대', '부동산', '공시가격', '주거'];
+const MOLIT = 'https://www.molit.go.kr';
+const MOLIT_LIST = `${MOLIT}/USR/NEWS/m_71/lst.jsp?lcmspage=`;
+const MOLIT_VIEW = `${MOLIT}/USR/NEWS/m_71/dtl.jsp?lcmspage=1&id=`;
+
+/** 국토부 보도자료 목록에서 '주택토지' 분야만 */
+export function parseMolitList(html: string): SourceCandidate[] {
+  const d = new JSDOM(html).window.document;
+  const out: SourceCandidate[] = [];
+  for (const tr of d.querySelectorAll('tr')) {
+    const field = tr.querySelector('.bd_field')?.textContent?.trim();
+    const a = tr.querySelector('a[href*="dtl.jsp"]');
+    const id = (a?.getAttribute('href') ?? '').match(/id=(\d+)/)?.[1];
+    if (!a || !id || field !== '주택토지') continue;
+    const title = (a.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const date = tr.querySelector('.bd_date')?.textContent?.trim() ?? null;
+    out.push({ newsId: `molit-${id}`, title, date, dept: '국토교통부', url: MOLIT_VIEW + id });
+  }
+  return out;
+}
+
+export async function collectRealEstateCandidates(maxAgeDays = 21, now = new Date()): Promise<SourceCandidate[]> {
+  const cutoff = new Date(now.getTime() - maxAgeDays * 86400_000).toISOString().slice(0, 10);
+  const all = new Map<string, SourceCandidate>();
+  for (let page = 1; page <= 5; page++) {
+    try {
+      const list = parseMolitList(await fetchText(MOLIT_LIST + page));
+      for (const c of list) if (c.date && c.date >= cutoff) all.set(c.newsId, c);
+    } catch (err) {
+      console.warn(`[naver-sources] 국토부 목록 ${page}쪽 실패: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  for (const c of await collectCandidates(maxAgeDays, now, RE_SEARCH_WORDS)) all.set(c.newsId, c);
+  return [...all.values()];
+}
+
+/** 국토부 보도자료 본문은 첨부 PDF 에만 있다 → '보도자료' PDF 를 받아 pdftotext 로 뽑는다 */
+async function fetchMolit(c: SourceCandidate): Promise<SourceArticle> {
+  const html = await fetchText(c.url);
+  const d = new JSDOM(html).window.document;
+  const title = c.title || d.querySelector('meta[property="og:title"]')?.getAttribute('content') || d.title || '';
+  const links = [...d.querySelectorAll('a[href]')]
+    .map((a) => ({ href: a.getAttribute('href') ?? '', name: `${a.getAttribute('title') ?? ''} ${a.textContent ?? ''} ${decodeURIComponent((a.getAttribute('href') ?? '').replace(/\+/g, ' '))}` }))
+    .filter((l) => /DWN\.jsp|Download/i.test(l.href) && /\.pdf/i.test(l.name));
+  const pick = links.find((l) => /보도자료/.test(l.name) && !/인포그래픽|브리핑문/.test(l.name)) ?? links.find((l) => !/인포그래픽/.test(l.name));
+  if (!pick) throw new Error(`보도자료 PDF 없음: ${c.url}`);
+  const res = await fetch(new URL(pick.href, MOLIT).toString(), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`PDF HTTP ${res.status}`);
+  const tmp = path.join(os.tmpdir(), `molit-${process.pid}-${Date.now()}.pdf`);
+  fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+  try {
+    const text = execFileSync('/opt/homebrew/bin/pdftotext', ['-enc', 'UTF-8', tmp, '-'], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
+    const body = text.replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim();
+    if (body.length < 300) throw new Error(`PDF 본문이 너무 짧음 (${body.length}자)`);
+    return { ...c, title, body: body.slice(0, 8000) };
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
 }

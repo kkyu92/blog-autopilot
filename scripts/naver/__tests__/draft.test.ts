@@ -124,3 +124,9 @@ describe('spaceParagraphs', () => {
     expect(out).toBe('<p>a</p><p><br></p><p>b</p><blockquote><p>x</p><p>y</p></blockquote><p><b>Q. 질문</b></p><p>A. 답</p><p><br></p><p>c</p>');
   });
 });
+
+describe('spaceParagraphs 목록', () => {
+  it('목록 앞뒤에 빈 줄', () => {
+    expect(spaceParagraphs('<p>a</p><ol><li>x</li></ol><p>b</p>')).toBe('<p>a</p><p><br></p><ol><li>x</li></ol><p><br></p><p>b</p>');
+  });
+});
