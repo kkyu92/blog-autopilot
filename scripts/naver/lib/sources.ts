@@ -88,6 +88,34 @@ const MOLIT = 'https://www.molit.go.kr';
 const MOLIT_LIST = `${MOLIT}/USR/NEWS/m_71/lst.jsp?lcmspage=`;
 const MOLIT_VIEW = `${MOLIT}/USR/NEWS/m_71/dtl.jsp?lcmspage=1&id=`;
 
+// 국토부는 첫 요청에 쿠키(TMOSHCooKie)를 주고 같은 주소로 307 을 보낸다 (12/12~).
+// fetch 는 쿠키를 저장하지 않아 'redirect count exceeded' → 받은 쿠키를 다음 요청에 실어 보낸다.
+const molitCookies = new Map<string, string>();
+async function molitFetch(url: string, timeoutMs = 20_000): Promise<Response> {
+  let cur = url;
+  for (let hop = 0; hop < 5; hop++) {
+    const cookie = [...molitCookies].map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await fetch(cur, {
+      headers: { 'User-Agent': UA, ...(cookie ? { Cookie: cookie } : {}) },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    for (const sc of res.headers.getSetCookie()) {
+      const [kv] = sc.split(';');
+      const i = kv.indexOf('=');
+      if (i > 0) molitCookies.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim());
+    }
+    const loc = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400 && loc) {
+      cur = new URL(loc, cur).toString();
+      continue;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
+    return res;
+  }
+  throw new Error(`국토부 리디렉션 반복: ${url}`);
+}
+
 /** 국토부 보도자료 목록에서 '주택토지' 분야만 */
 export function parseMolitList(html: string): SourceCandidate[] {
   const d = new JSDOM(html).window.document;
@@ -109,7 +137,7 @@ export async function collectRealEstateCandidates(maxAgeDays = 21, now = new Dat
   const all = new Map<string, SourceCandidate>();
   for (let page = 1; page <= 5; page++) {
     try {
-      const list = parseMolitList(await fetchText(MOLIT_LIST + page));
+      const list = parseMolitList(await (await molitFetch(MOLIT_LIST + page)).text());
       for (const c of list) if (c.date && c.date >= cutoff) all.set(c.newsId, c);
     } catch (err) {
       console.warn(`[naver-sources] 국토부 목록 ${page}쪽 실패: ${err instanceof Error ? err.message : String(err)}`);
@@ -121,7 +149,7 @@ export async function collectRealEstateCandidates(maxAgeDays = 21, now = new Dat
 
 /** 국토부 보도자료 본문은 첨부 PDF 에만 있다 → '보도자료' PDF 를 받아 pdftotext 로 뽑는다 */
 async function fetchMolit(c: SourceCandidate): Promise<SourceArticle> {
-  const html = await fetchText(c.url);
+  const html = await (await molitFetch(c.url)).text();
   const d = new JSDOM(html).window.document;
   const title = c.title || d.querySelector('meta[property="og:title"]')?.getAttribute('content') || d.title || '';
   const links = [...d.querySelectorAll('a[href]')]
@@ -129,8 +157,7 @@ async function fetchMolit(c: SourceCandidate): Promise<SourceArticle> {
     .filter((l) => /DWN\.jsp|Download/i.test(l.href) && /\.pdf/i.test(l.name));
   const pick = links.find((l) => /보도자료/.test(l.name) && !/인포그래픽|브리핑문/.test(l.name)) ?? links.find((l) => !/인포그래픽/.test(l.name));
   if (!pick) throw new Error(`보도자료 PDF 없음: ${c.url}`);
-  const res = await fetch(new URL(pick.href, MOLIT).toString(), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(60_000) });
-  if (!res.ok) throw new Error(`PDF HTTP ${res.status}`);
+  const res = await molitFetch(new URL(pick.href, MOLIT).toString(), 60_000);
   const tmp = path.join(os.tmpdir(), `molit-${process.pid}-${Date.now()}.pdf`);
   fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
   try {
