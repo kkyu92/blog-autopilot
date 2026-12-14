@@ -238,7 +238,9 @@ async function openPublishLayer(page: Page, f: Frame, row: NaverQueueRow, visibi
 
   // 카테고리
   const catBtn = layer.locator('button[class*="selectbox_button"]').first();
-  const curCat = (await catBtn.innerText()).trim();
+  // 하위 카테고리는 버튼 글자가 "하위 카테고리\n재건축·정비사업" 처럼 앞에 안내 문구가 붙는다 → 마지막 줄만 비교
+  const catName = async () => (await catBtn.innerText()).split('\n').map((s) => s.trim()).filter(Boolean).pop() ?? '';
+  const curCat = await catName();
   if (curCat !== row.category) {
     await catBtn.click();
     await sleep(500);
@@ -250,7 +252,7 @@ async function openPublishLayer(page: Page, f: Frame, row: NaverQueueRow, visibi
       await opt.click();
     }
     await sleep(500);
-    const now = (await catBtn.innerText()).trim();
+    const now = await catName();
     if (now !== row.category) throw new Error(`카테고리 선택 실패: ${now}`);
   }
 
