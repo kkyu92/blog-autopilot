@@ -10,8 +10,8 @@
 //   5. 결과 출력 + 이슈 생성 (불완전 시)
 
 import { execSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -185,6 +185,24 @@ export function naverStatus(today: string): { published: number; queued: number;
   return { published, queued, generated, problems };
 }
 
+/** 네이버 검색 노출 (scripts/naver/search-check.ts 가 03:30 생성 뒤 남긴 결과). 발행 8일 지나도 0편 노출이면 문제로 본다 */
+export function naverSearchLines(today: string): { lines: string[]; problems: string[] } {
+  let hist: { runDate: string; found: number; total: number; checked: string }[] = [];
+  try {
+    hist = JSON.parse(readFileSync(join(homedir(), 'naver-blog-data', 'search-check.json'), 'utf8'));
+  } catch {
+    return { lines: [], problems: [] };
+  }
+  const recent = hist.slice(-7);
+  if (recent.length === 0) return { lines: [], problems: [] };
+  const lines = [`- 네이버 검색 노출(발행일별): ${recent.map((h) => `${h.runDate.slice(5)} ${h.found}/${h.total}`).join(', ')}`];
+  const cutoff = new Date(new Date(`${today}T12:00:00+09:00`).getTime() - 8 * 86_400_000).toISOString().slice(0, 10);
+  const problems = recent
+    .filter((h) => h.runDate <= cutoff && h.found === 0)
+    .map((h) => `네이버 ${h.runDate} 발행 글이 8일 넘게 검색에 안 나옴 (0/${h.total}) — 하루 편수 줄이기 검토`);
+  return { lines, problems };
+}
+
 async function main(): Promise<void> {
   const today = todayKstDate();
   console.log(`[daily-check] start ${today} KST`);
@@ -280,6 +298,10 @@ async function main(): Promise<void> {
   const naver = naverStatus(today);
   lines.push(`- 네이버: 어제 발행 ${naver.published}/${naver.queued}, 오늘 원고 ${naver.generated}/${NAVER_TARGET}`);
   for (const pr of naver.problems) lines.push(`  - ⚠️ ${pr} (로그 ~/logs/naver-*.log)`);
+  const nsearch = naverSearchLines(today);
+  lines.push(...nsearch.lines);
+  for (const pr of nsearch.problems) lines.push(`  - ⚠️ ${pr}`);
+  naver.problems.push(...nsearch.problems);
 
   const body = lines.join('\n');
   console.log('\n' + body);

@@ -11,4 +11,11 @@ export HOME="${HOME:-/Users/$(id -un)}"
 if [ -f .env.local ]; then set -a; . ./.env.local; set +a; fi
 CMD="$1"; shift
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') naver $CMD $* ==="
+if [ "$CMD" = generate ]; then
+  # 원고 생성 뒤 검색 노출 점검(로그인 없는 검색만, 실패해도 생성 결과에 영향 없음)
+  rc=0
+  /usr/bin/caffeinate -i "$REPO/node_modules/.bin/tsx" scripts/naver/generate.ts "$@" || rc=$?
+  "$REPO/node_modules/.bin/tsx" scripts/naver/search-check.ts || echo "[naver-search-check] 실패 (무시)"
+  exit $rc
+fi
 exec /usr/bin/caffeinate -i "$REPO/node_modules/.bin/tsx" "scripts/naver/$CMD.ts" "$@"
