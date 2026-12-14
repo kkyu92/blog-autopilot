@@ -21,6 +21,7 @@ const SLOT_LABEL: Record<string, string> = { am: '07:30 생활', noon: '12:00 �
 const SLOT_ORDER = ['am', 'noon', 'pm', 'night'];
 const SPAM = /부업|수익|재테크 방|카톡|카카오톡|오픈채팅|텔레그램|문의 ?주세요|https?:\/\/|무료 ?상담|대출 ?가능/;
 const MOVE_DAY = '2027-01-10'; // 새 아이디(식이 생활경제 노트) 만들 수 있는 날
+const REVIEW_DAY = '2026-12-18'; // 가이드형 전환 검토일 (검색 노출 관찰 결과로 판단)
 
 function readJson<T>(file: string): T | undefined {
   try {
@@ -116,6 +117,14 @@ export function buildBriefing(today: string): { title: string; body: string; pro
       lines.push(`- 어제 조회수 **${st.cv}** (최근 7일 평균 ${avg7}, 추이 ${trend.map((x) => x.cv).join('→')})${st.likes ? `, 공감 ${st.likes}` : ''}`);
       lines.push(`- 유입: 검색 ${Math.round(search)}% · ${st.referers.slice(0, 3).map((r) => `${r.name} ${r.pct}%`).join(', ')}`);
       if (st.queries.length) lines.push(`- 검색어: ${st.queries.slice(0, 6).join(' / ')}`);
+      if (st.posts?.length) {
+        // 자동 발행 글(naver_queue 에 logNo 있음) vs 다른 환경에서 쓴 글
+        const ours = new Set((db.prepare(`SELECT log_no FROM naver_queue WHERE log_no IS NOT NULL`).all() as { log_no: string }[]).map((r) => r.log_no));
+        const o = st.posts.filter((p) => ours.has(p.logNo)).reduce((s, p) => s + p.cv, 0);
+        const e = st.posts.filter((p) => !ours.has(p.logNo)).reduce((s, p) => s + p.cv, 0);
+        const top = st.posts.filter((p) => ours.has(p.logNo)).sort((a, b) => b.cv - a.cv)[0];
+        lines.push(`- 글별 조회: 자동 발행 글 ${o} · 다른 환경 글 ${e}${top ? ` (자동 발행 최다: ${top.title.slice(0, 30)} ${top.cv})` : ''}`);
+      }
     }
   }
 
@@ -139,6 +148,9 @@ export function buildBriefing(today: string): { title: string; body: string; pro
     /* gh 없음 */
   }
 
+  if (today >= REVIEW_DAY && today <= shiftDate(REVIEW_DAY, 3)) {
+    lines.push('', '## 검토 일정', '', `- 📌 부동산 2편 중 1편 가이드형(검색어 질문에 답하는 정리 글) 전환 검토 — 검색 노출·글별 조회 결과로 판단 (12/15 결정)`);
+  }
   const dday = Math.round((new Date(`${MOVE_DAY}T00:00:00+09:00`).getTime() - new Date(`${today}T00:00:00+09:00`).getTime()) / 86_400_000);
   if (dday >= 0) lines.push('', `---`, `새 아이디(식이 생활경제 노트) 만들 수 있는 날 ${MOVE_DAY}까지 D-${dday}`);
 

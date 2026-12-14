@@ -31,6 +31,7 @@ export interface AccountSnapshot {
     likes?: number;
     referers: { name: string; cv: number; pct: number }[];
     queries: string[]; // 어제 검색 유입 검색어
+    posts?: { logNo: string; cv: number; title: string }[]; // 어제 글별 조회수 (PC·모바일 합산 순위표)
   };
   prev?: Omit<AccountSnapshot, 'prev'>;
 }
@@ -110,7 +111,15 @@ async function main() {
       const ref = await get(`user/referer/total?timeDimension=DATE&startDate=${yesterday}`);
       const rt = ref.find((d) => d.dataId === 'refererTotal')?.data.rows ?? { referrerDomain: [], cv: [], cv_p: [] };
       const rd = ref.find((d) => d.dataId === 'refererDetail')?.data.rows ?? { searchQuery: [] };
+      let posts: { logNo: string; cv: number; title: string }[] | undefined;
+      try {
+        const rk = (await get(`rank/cvContentPc?timeDimension=DATE&startDate=${yesterday}`)).find((d) => d.dataId === 'rankCv')?.data.rows;
+        posts = ((rk?.uri ?? []) as string[]).map((u, i) => ({ logNo: u.replace(/\/$/, '').split('/').pop()!, cv: rk.cv[i], title: rk.title[i] }));
+      } catch (err) {
+        console.warn(`[naver-account] 글별 조회수 실패: ${err instanceof Error ? err.message : String(err)}`);
+      }
       stats = {
+        posts,
         day: yesterday,
         cv: cvTrend.find((x) => x.date === yesterday)?.cv ?? 0,
         cvTrend,
