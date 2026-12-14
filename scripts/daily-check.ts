@@ -175,13 +175,30 @@ export function naverStatus(today: string): { published: number; queued: number;
       return -1; // 테이블 없음 등
     }
   };
-  const published = q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${y}' AND status='published'`);
+  // requeue 로 다른 날 슬롯에 옮겨 간 실패분(error 'requeue: {날짜} ...')은 그날 처리된 것으로 센다
+  const published =
+    q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${y}' AND status='published'`) +
+    q(`SELECT COUNT(*) FROM naver_queue WHERE error LIKE 'requeue: ${y} %'`);
   // 어제 원고가 하루 편수보다 많으면(다시 만든 원고 등) 그 수를 기준으로 본다
   const queued = Math.max(NAVER_TARGET, q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${y}'`));
   const generated = q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${today}'`);
   const problems: string[] = [];
   if (y >= NAVER_START && published < queued) problems.push(`네이버 어제(${y}) 발행 ${published}/${queued}`);
   if (today >= NAVER_START && generated < NAVER_TARGET) problems.push(`네이버 오늘 원고 ${generated}/${NAVER_TARGET} (03:30 생성)`);
+  // 발행 버튼 전 실패(failed)로 남은 원고: 원인을 고친 뒤 requeue 로 다시 내보낼 수 있다
+  try {
+    const failed = execSync(
+      `sqlite3 "${dbPath}" "SELECT id FROM naver_queue WHERE status='failed' AND run_date >= date('${today}','-7 day') ORDER BY id"`,
+      { encoding: 'utf8' },
+    ).trim().split('\n').filter(Boolean);
+    if (failed.length) {
+      problems.push(
+        `네이버 다시 내보낼 실패 원고 ${failed.map((x) => `#${x}`).join(', ')} — 원인 수정 후 \`tsx scripts/naver/requeue.ts --id=N --apply\``,
+      );
+    }
+  } catch {
+    /* 테이블 없음 */
+  }
   return { published, queued, generated, problems };
 }
 
