@@ -140,28 +140,33 @@ async function review(src: SourceArticle, d: NaverDraft, track: Track): Promise<
   return { score: Number(r.score) || 0, verdict: r.verdict, notes: [...(r.fact_issues ?? []), ...(r.revision_notes ?? [])] };
 }
 
-/** 작성 → 검사/검수 → (실패 시) 1회 수정. 통과 시 draft+score, 아니면 null */
+/**
+ * 작성 → 형식 검사 → 검수 → (실패 시) 수정. 통과 시 draft+score, 아니면 null.
+ * 검수는 최대 3회. 형식 실패는 검수 횟수를 쓰지 않는다(마지막 수정본이 형식에서 걸려 버려지는 일 방지).
+ * 대신 작성(최초+수정) 총횟수는 5회로 묶는다.
+ */
 async function produce(src: SourceArticle, pick: Pick): Promise<{ draft: NaverDraft; score: number } | null> {
+  const MAX_REVIEWS = 3;
+  const MAX_WRITES = 5;
   let draft = await write(src, pick);
-  const MAX = 3; // 최초 작성 + 수정 2회
-  for (let attempt = 1; attempt <= MAX; attempt++) {
+  let reviews = 0;
+  for (let writes = 1; ; writes++) {
     const errs = checkDraft(draft);
     let feedback: string[] = errs.map((e) => `[형식] ${e}`);
-    let score = 0;
     if (!errs.length) {
+      reviews++;
       const r = await review(src, draft, pick.track);
-      score = r.score;
-      console.log(`[naver-generate] ${pick.keyword} attempt ${attempt}: score=${r.score} verdict=${r.verdict}`);
-      if (r.verdict === 'pass' && r.score >= PASS_SCORE) return { draft, score };
+      console.log(`[naver-generate] ${pick.keyword} attempt ${writes} (검수 ${reviews}/${MAX_REVIEWS}): score=${r.score} verdict=${r.verdict}`);
+      if (r.verdict === 'pass' && r.score >= PASS_SCORE) return { draft, score: r.score };
       feedback = r.notes.map((n) => `[검수] ${n}`);
       for (const n of r.notes.slice(0, 6)) console.log(`    - ${n.slice(0, 200)}`);
+      if (reviews >= MAX_REVIEWS) return null;
     } else {
-      console.log(`[naver-generate] ${pick.keyword} attempt ${attempt}: 형식 실패 ${errs.join(' | ')}`);
+      console.log(`[naver-generate] ${pick.keyword} attempt ${writes}: 형식 실패 ${errs.join(' | ')}`);
     }
-    if (attempt === MAX) return null;
+    if (writes >= MAX_WRITES) return null;
     draft = await write(src, pick, feedback.join('\n'), draft);
   }
-  return null;
 }
 
 /** 기존 큐 기록과 같은 소재·키워드·카테고리로 원고를 새로 쓴다 (규칙 바꾼 뒤 시험용) */
