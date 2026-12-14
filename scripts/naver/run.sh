@@ -1,6 +1,6 @@
 #!/bin/bash
 # launchd 진입점: 네이버 생성/발행 스크립트를 리포 환경으로 실행한다.
-# 사용: run.sh generate | run.sh publish --slot=am
+# 사용: run.sh generate | run.sh publish --slot=am | run.sh briefing
 # - .env.local 에서 DATABASE_PATH, NODE_EXTRA_CA_CERTS(회사망 CA) 등을 읽는다. 값은 출력하지 않는다.
 # - caffeinate -i: 무작위 대기 중 시스템 잠자기 방지.
 set -euo pipefail
@@ -16,6 +16,8 @@ if [ "$CMD" = generate ]; then
   rc=0
   /usr/bin/caffeinate -i "$REPO/node_modules/.bin/tsx" scripts/naver/generate.ts "$@" || rc=$?
   "$REPO/node_modules/.bin/tsx" scripts/naver/search-check.ts || echo "[naver-search-check] 실패 (무시)"
+  # 08:00 브리핑용 계정 현황(서로이웃 신청·이웃·댓글·통계). 로그인 프로필을 쓰므로 발행 시간대 전에 모은다
+  "$REPO/node_modules/.bin/tsx" scripts/naver/account-snapshot.ts || echo "[naver-account] 실패 (무시)"
   exit $rc
 fi
 exec /usr/bin/caffeinate -i "$REPO/node_modules/.bin/tsx" "scripts/naver/$CMD.ts" "$@"

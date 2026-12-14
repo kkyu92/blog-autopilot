@@ -190,3 +190,9 @@ Mode: Builder
   같은 갈래의 다음 슬롯(시작 15분 이상 남은 오늘·내일 슬롯)에 끼워 넣고, 원래 그 슬롯 원고는 다음 날 같은 슬롯으로 미룬다. 하루 편수는 그대로.
 - `verify_failed`(발행 버튼 뒤 실패)는 이미 올라갔을 수 있어 자동으로 다시 넣지 않는다. 블로그 글 목록부터 확인.
 - 매일 점검(daily-check)은 최근 7일 `failed` 원고 번호를 이슈에 적는다.
+
+## 매일 08:00 브리핑 (2026-12-15)
+- `scripts/naver/briefing.ts` (launchd `com.user.naver-briefing`, 08:00): GitHub 이슈 `[브리핑] 날짜` (라벨 briefing) 하나로 정리, 전날 브리핑은 닫는다.
+  - 네이버 어제 발행·오늘 원고·실패 원고, 검색 노출, 서로이웃 신청, 새 이웃·새 댓글(스팸 의심 표시), 어제 조회수·유입·검색어, Blogger 6편, 열린 naver-alert 이슈, 새 아이디 D-day.
+- 로그인 정보는 `scripts/naver/account-snapshot.ts` 가 03:30 생성 뒤 모은다(`~/naver-blog-data/account-snapshot.json`). 08:00은 아침 발행이 프로필을 쓰는 시간이라 그때 열지 않는다.
+- 통계는 `blog.stat.naver.com/api/blog/daily/cv`, `user/referer/total` (로그인 쿠키, Referer admin.blog.naver.com).
