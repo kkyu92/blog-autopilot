@@ -3,6 +3,7 @@
 // 같은 소재로 다시 쓰기: --from-row=N [--title-suffix=' (시험)'] → run_date '{오늘}-regen' 으로 저장(자동 발행 대상 아님)
 // 설계: docs/designs/naver-blog-automation.md
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { callClaude } from '../../src/lib/llm';
 import { buildCurrentDateHeader } from '../../src/lib/current-date';
@@ -269,6 +270,41 @@ async function main() {
     process.exitCode = 1;
   }
 }
+
+// 동시 실행 막기: 12/12 07:19 생성이 11초 차이로 두 번 돌았다 (같은 슬롯 원고가 두 번 들어갈 수 있음).
+// 잠금 파일에 pid 를 적고, 살아 있는 다른 생성이 있으면 바로 끝낸다. 죽은 pid 의 잠금은 지운다.
+const LOCK = path.join(os.homedir(), 'naver-blog-data', 'generate.lock');
+function acquireLock(): boolean {
+  fs.mkdirSync(path.dirname(LOCK), { recursive: true });
+  try {
+    fs.writeFileSync(LOCK, String(process.pid), { flag: 'wx' });
+    return true;
+  } catch {
+    const pid = Number(fs.readFileSync(LOCK, 'utf8').trim());
+    let alive = false;
+    try {
+      if (pid) process.kill(pid, 0);
+      alive = !!pid;
+    } catch {
+      alive = false;
+    }
+    if (alive) return false;
+    fs.rmSync(LOCK, { force: true });
+    return acquireLock();
+  }
+}
+function releaseLock() {
+  try {
+    if (fs.readFileSync(LOCK, 'utf8').trim() === String(process.pid)) fs.rmSync(LOCK, { force: true });
+  } catch {
+    /* 없음 */
+  }
+}
+if (!acquireLock()) {
+  console.error(`[naver-generate] 다른 원고 생성이 실행 중 (잠금 ${LOCK}) → 종료`);
+  process.exit(0);
+}
+process.on('exit', releaseLock);
 
 main().catch(async (err) => {
   const msg = err instanceof Error ? err.stack ?? err.message : String(err);

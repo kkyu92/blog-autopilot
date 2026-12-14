@@ -160,8 +160,10 @@ function createIssue(title: string, body: string): void {
   }
 }
 
-/** 네이버 블로그(launchd 로컬 발행) 점검: 어제 원고는 모두 발행됐는지(최소 2편), 오늘 03:30 원고 2편 이상 */
-export const NAVER_TARGET = 2;
+/** 네이버 블로그(launchd 로컬 발행) 점검: 어제 원고는 모두 발행됐는지, 오늘 03:30 원고가 하루 편수만큼 있는지 */
+// 하루 편수 = 발행 슬롯 수. 12/11부터 am·noon·pm·night 4편 (생활 경제 2 + 부동산 2).
+// 점검은 GitHub 러너에서 돌아 로컬 .env.local(NAVER_SLOTS)을 못 읽으므로, 값이 없으면 4로 본다.
+export const NAVER_TARGET = (process.env.NAVER_SLOTS ?? 'am,noon,pm,night').split(',').filter((x) => x.trim()).length;
 const NAVER_START = '2026-12-11'; // 자동 발행 첫날. 그 전 날짜는 점검하지 않는다
 export function naverStatus(today: string): { published: number; queued: number; generated: number; problems: string[] } {
   const dbPath = process.env.DATABASE_PATH ?? 'data/blog.db';
@@ -174,7 +176,7 @@ export function naverStatus(today: string): { published: number; queued: number;
     }
   };
   const published = q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${y}' AND status='published'`);
-  // 하루 편수(2~3)는 로컬 .env 설정이라 여기선 어제 원고 수를 기준으로 본다
+  // 어제 원고가 하루 편수보다 많으면(다시 만든 원고 등) 그 수를 기준으로 본다
   const queued = Math.max(NAVER_TARGET, q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${y}'`));
   const generated = q(`SELECT COUNT(*) FROM naver_queue WHERE run_date='${today}'`);
   const problems: string[] = [];

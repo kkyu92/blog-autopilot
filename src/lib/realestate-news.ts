@@ -136,9 +136,11 @@ export async function aggregateAsSignals(
 ): Promise<RealEstateSignal[]> {
   const { windowHours = 72, maxItems = 80 } = opts;
   const fetchers = {
-    mk: opts.fetchers?.mk ?? fetchMkRealEstate,
+    // 매일경제 RSS 는 자동 수집을 403 으로 막고(우회하지 않음), 정책브리핑 policy.xml 은 404 로 없어졌다 (2026-12 확인).
+    // 매일 실패 로그만 남겨 기본값에서 뺀다. 테스트는 fetchers 로 주입할 수 있게 둔다.
+    mk: opts.fetchers?.mk ?? (async () => []),
     hankyung: opts.fetchers?.hankyung ?? fetchHankyungRealEstate,
-    koreaPolicy: opts.fetchers?.koreaPolicy ?? fetchKoreaPolicy,
+    koreaPolicy: opts.fetchers?.koreaPolicy ?? (async () => []),
     googleNews: opts.fetchers?.googleNews ?? fetchInstitutionalNews,
     googleNewsMarket: opts.fetchers?.googleNewsMarket ?? fetchMarketNews,
   };

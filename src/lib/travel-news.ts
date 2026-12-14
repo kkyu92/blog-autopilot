@@ -128,7 +128,8 @@ export async function aggregateTsSignals(
   const { windowHours = 72, maxItems = 80 } = opts;
   const fetchers = {
     travelTimes: opts.fetchers?.travelTimes ?? fetchTravelTimes,
-    koreaPolicy: opts.fetchers?.koreaPolicy ?? fetchKoreaPolicyTravel,
+    // 정책브리핑 policy.xml 은 404 로 없어졌다 (2026-12 확인) → 기본값에서 뺀다. 테스트 주입은 유지.
+    koreaPolicy: opts.fetchers?.koreaPolicy ?? (async () => []),
     googleNewsTravel: opts.fetchers?.googleNewsTravel ?? fetchGoogleNewsTravel,
     googleNewsAccommodation: opts.fetchers?.googleNewsAccommodation ?? fetchGoogleNewsAccommodation,
     googleNewsSeason: opts.fetchers?.googleNewsSeason ?? fetchGoogleNewsSeason,
