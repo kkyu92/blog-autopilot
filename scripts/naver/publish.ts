@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium, type BrowserContext, type Frame, type Page } from 'playwright-core';
+import { chromium, type BrowserContext, type Frame, type Page, type Response } from 'playwright-core';
 import { alert } from './lib/alert';
 import {
   expireStale, getRow, kstDate, rowForSlot, rowsInStatus, updateRow,
@@ -303,6 +303,50 @@ async function readLogNo(page: Page): Promise<string | null> {
   return null;
 }
 
+/**
+ * 발행 버튼을 누른 뒤 네이버가 돌려준 응답과 화면 안내 문구를 모은다.
+ * 왜: 12/29 #44 는 발행 창만 닫히고 글이 올라가지 않았는데, 남은 기록이 없어 원인을 알 수 없었다 (#554).
+ */
+function tracePublish(page: Page, f: Frame) {
+  const posts: string[] = [];
+  const notices = new Set<string>();
+  const onResponse = (res: Response) => {
+    const req = res.request();
+    if (req.method() !== 'POST' || !/\/\/blog\.naver\.com\//.test(res.url())) return;
+    const name = new URL(res.url()).pathname;
+    res.text().then((t) => t, () => '').then((body) => {
+      posts.push(`${res.status()} ${name} ${body.replace(/\s+/g, ' ').slice(0, 200)}`);
+    });
+  };
+  page.on('response', onResponse);
+  const readNotices = async () => {
+    const texts = await f
+      .locator('[class*="se-popup-alert"]:visible, [class*="toast"]:visible, [role="alert"]:visible')
+      .allInnerTexts()
+      .catch(() => [] as string[]);
+    for (const t of texts) if (t.trim()) notices.add(t.replace(/\s+/g, ' ').trim().slice(0, 150));
+  };
+  return {
+    /** ms 동안 0.5초 간격으로 안내 문구를 읽는다 (잠깐 떴다 사라지는 문구 대비) */
+    async watch(ms: number) {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        await readNotices();
+        await sleep(500);
+      }
+    },
+    async summary(): Promise<string> {
+      await readNotices();
+      page.off('response', onResponse);
+      const parts = [
+        `안내 문구: ${notices.size ? [...notices].join(' / ') : '없음'}`,
+        `발행 요청 응답: ${posts.length ? posts.slice(-5).join(' || ') : '없음'}`,
+      ];
+      return parts.join('\n').slice(0, 1200);
+    },
+  };
+}
+
 /** 발행된 글 화면 점검: 세로줄 인용구 수 = 소제목 수, 표 수 일치, 이미지 수 이상 */
 async function verify(ctx: BrowserContext, row: NaverQueueRow, logNo: string, visibility: string): Promise<string[]> {
   const expectHeads = countTag(row.content_html, 'blockquote') - 1;
@@ -356,8 +400,9 @@ async function attempt(ctx: BrowserContext, page: Page, row: NaverQueueRow, visi
     throw new StopError('stop-before-publish');
   }
   updateRow(row.id, { status: 'publishing' });
+  const trace = tracePublish(page, f);
   await layer.locator('button[class*="confirm_btn"]').click();
-  await sleep(3000);
+  await trace.watch(3000);
   log(`발행 클릭 3초 뒤 화면: ${await shot(page, `afterclick-${row.id}`)} url=${page.url()}`);
   try {
     const logNo = await readLogNo(page);
@@ -367,7 +412,9 @@ async function attempt(ctx: BrowserContext, page: Page, row: NaverQueueRow, visi
     if (found) return found;
     throw new Error('발행 후 logNo 를 읽지 못함');
   } catch (err) {
-    throw new PostClickError(err instanceof Error ? err.message : String(err));
+    const detail = await trace.summary().catch(() => '');
+    log(`발행 버튼 이후 실패 기록\n${detail}`);
+    throw new PostClickError(`${err instanceof Error ? err.message : String(err)}\n${detail}`);
   }
 }
 
