@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { kstDate, openQueueDb } from './lib/queue';
 import type { AccountSnapshot } from './account-snapshot';
+import { authLine, claudeAuthState } from './lib/claude-auth';
 
 const DATA = path.join(os.homedir(), 'naver-blog-data');
 const BLOG_ID = process.env.NAVER_BLOG_ID ?? 'apt_signal';
@@ -59,6 +60,23 @@ export function buildBriefing(today: string): { title: string; body: string; pro
   const moved = (db.prepare(`SELECT COUNT(*) AS n FROM naver_queue WHERE error LIKE ?`).get(`requeue: ${y} %`) as { n: number }).n;
   const yPub = yRows.filter((r) => r.status === 'published');
   lines.push(`## 네이버 (${BLOG_ID})`, '');
+  // 0. 새벽 원고 생성 인증 (12/20~12/29 로그인 만료로 9일 0편 → 만료 전에 미리 경고)
+  const auth = authLine(claudeAuthState());
+  let critical = false;
+  if (auth.warn) {
+    warn(auth.text);
+    critical = true;
+  } else {
+    lines.push(`- ${auth.text}`);
+  }
+  // 원고 없는 날이 이어지면 며칠째인지 (오늘 포함)
+  let emptyDays = 0;
+  while (emptyDays < 30 && !(db.prepare(`SELECT 1 FROM naver_queue WHERE run_date = ? LIMIT 1`).get(shiftDate(today, -emptyDays)))) emptyDays++;
+  if (emptyDays >= 2) {
+    warn(`🚨 원고 ${emptyDays}일째 0편 — ~/logs/naver-generate.log 의 FATAL 확인`);
+    critical = true;
+  }
+  lines.push('');
   lines.push(`**어제 ${y.slice(5)} 발행 ${yPub.length}/${yRows.length}**${moved ? ` (실패 ${moved}편은 다른 슬롯으로 옮김)` : ''}`);
   for (const r of yRows) {
     const mark = r.status === 'published' ? '✅' : '❌';
@@ -154,7 +172,7 @@ export function buildBriefing(today: string): { title: string; body: string; pro
   const dday = Math.round((new Date(`${MOVE_DAY}T00:00:00+09:00`).getTime() - new Date(`${today}T00:00:00+09:00`).getTime()) / 86_400_000);
   if (dday >= 0) lines.push('', `---`, `새 아이디(식이 생활경제 노트) 만들 수 있는 날 ${MOVE_DAY}까지 D-${dday}`);
 
-  const title = `[브리핑] ${today} ${problems ? `⚠️ 확인 ${problems}건` : '이상 없음'}`;
+  const title = `[브리핑] ${today} ${critical ? '🚨 원고 생성 멈춤/위험 · ' : ''}${problems ? `⚠️ 확인 ${problems}건` : '이상 없음'}`;
   return { title, body: lines.join('\n'), problems };
 }
 

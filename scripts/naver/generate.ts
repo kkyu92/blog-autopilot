@@ -2,6 +2,7 @@
 // 실행: launchd com.user.naver-generate (03:30 KST). 수동: pnpm tsx scripts/naver/generate.ts [--slots=am,noon,pm,night] [--dry-run] [--test]
 // 같은 소재로 다시 쓰기: --from-row=N [--title-suffix=' (시험)'] → run_date '{오늘}-regen' 으로 저장(자동 발행 대상 아님)
 // 설계: docs/designs/naver-blog-automation.md
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import { checkDraft, type NaverDraft } from './lib/draft';
 import { renderCards, pruneOldImages } from './lib/cards';
 import { getRow, insertRow, kstDate, openQueueDb, recentKeywords, rowForSlot, type NaverSlot } from './lib/queue';
 import { alert } from './lib/alert';
+import { AUTH_FIX, isAuthError } from './lib/claude-auth';
 
 const ROOT = path.resolve(__dirname, '../..');
 const WRITER = fs.readFileSync(path.join(ROOT, 'prompts/agents/naver-writer.md'), 'utf-8');
@@ -314,6 +316,18 @@ process.on('exit', releaseLock);
 main().catch(async (err) => {
   const msg = err instanceof Error ? err.stack ?? err.message : String(err);
   console.error(`[naver-generate] FATAL ${msg}`);
-  if (!DRY) await alert('원고 생성 실패', msg);
+  if (!DRY) {
+    if (isAuthError(msg)) {
+      // 로그인 만료는 다음 날에도 저절로 풀리지 않는다 → 이유와 고치는 법을 제목·본문에 바로 쓴다 (12/20~12/29 9일 멈춤)
+      await alert('🚨 Claude 로그인 만료 — 원고 생성 멈춤', `새벽 원고 생성이 Claude CLI 인증 실패로 멈췄습니다. 고칠 때까지 매일 0편입니다.\n\n고치는 법: ${AUTH_FIX}\n\n오류:\n${msg.slice(0, 1500)}`);
+      try {
+        execFileSync('osascript', ['-e', 'display notification "Claude 로그인 만료 — 네이버 원고 생성 멈춤 (claude setup-token)" with title "블로그 자동화" sound name "Basso"']);
+      } catch {
+        /* 알림 실패 무시 */
+      }
+    } else {
+      await alert('원고 생성 실패', msg);
+    }
+  }
   process.exit(1);
 });
