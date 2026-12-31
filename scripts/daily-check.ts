@@ -9,7 +9,7 @@
 //   4. RC pattern 분석 (cron fail 시만; fill 은 익일 daily-check 에서 검증)
 //   5. 결과 출력 + 이슈 생성 (불완전 시)
 
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -152,7 +152,8 @@ function createIssue(title: string, body: string): void {
   const tmpFile = join(tmpdir(), `daily-check-body-${Date.now()}.md`);
   writeFileSync(tmpFile, body);
   try {
-    execSync(`gh issue create --title "${title.replace(/"/g, '\\"')}" --body-file "${tmpFile}"`, {
+    // 셸을 거치지 않고 인자 배열로 넘긴다 — 제목에 ", `, $ 가 있어도 해석되지 않는다
+    execFileSync('gh', ['issue', 'create', '--title', title, '--body-file', tmpFile], {
       stdio: 'inherit',
     });
   } catch (err) {

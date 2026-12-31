@@ -20,7 +20,7 @@ hub#5883/#444 재발, docs/solutions/claude-cli-token-dead.md 승격)가 있어,
 
 | 로컬 브랜치 | 파일 | 내용 | 상태 |
 |---|---|---|---|
-| (없음) | | | |
+| `pending/issue-agent-shell-injection` (334f75c8) | `.github/workflows/issue-agent.yml` | 이슈 제목·본문을 `run:` 스크립트에 직접 끼워 넣던 것을 환경 변수 전달로 바꾸고, 저장소 소유자가 만든 이슈만 처리하도록 `if:` 추가. 공개 저장소 + self-hosted runner 라 우선 반영 필요 (#558) | **미반영** — 2026-12-31 작성 |
 
 반영 이력:
 - 2026-12-07 `pending/token-monitor-claude-fix` (95b0d10f) → home-mbp 본인 자격증명으로 origin/main 반영 완료 (workflow 파일만 cherry-pick). 이 행은 추적 종료.
